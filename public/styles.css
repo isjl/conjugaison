@@ -301,10 +301,29 @@ table.shortcuts kbd { margin: 0; font-size: .75rem; }
 .sentence .answer { flex: none; display: inline-block; font-size: inherit; padding: 0 .15rem; min-width: 0; vertical-align: baseline; }
 .sentence .hint { font: .78rem system-ui, sans-serif; color: var(--muted); margin-left: .25rem; }
 .sentence .fix { font-size: .95rem; color: var(--good); margin-left: .3rem; white-space: nowrap; }
+.sentence .slot { display: inline-block; min-width: 3.5ch; padding: 0 .2rem; border-bottom: 2px solid var(--line); color: var(--blue); text-align: center; }
+.sentence .slot.ok { color: var(--good); border-color: var(--good); }
+.sentence .slot.bad { color: var(--red); border-color: var(--red); text-decoration: line-through; }
+.mc { display: grid; gap: .45rem; margin: .2rem 0 .8rem; }
+.mc-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; opacity: .55; }
+.mc-row.active, .mc-row:has(.sel), .mc-row:has(.right) { opacity: 1; }
+.mc-row .hint { font-size: .78rem; color: var(--muted); margin-right: .2rem; }
+.mc-opt { font-family: Georgia, serif; font-size: 1.05rem; padding: .3rem .7rem; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; cursor: pointer; }
+.mc-opt:hover:not(:disabled) { border-color: var(--blue); }
+.mc-opt:disabled { cursor: default; }
+.mc-opt kbd { font-family: system-ui, sans-serif; margin-right: .25rem; }
+.mc-opt.sel { border-color: var(--blue); color: var(--blue); }
+.mc-opt.right { border-color: var(--good); color: var(--good); opacity: 1; }
+.mc-opt.wrong { border-color: var(--red); color: var(--red); text-decoration: line-through; opacity: 1; }
 .cue { text-decoration: underline; text-decoration-color: var(--blue); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .feedback .diag { margin-top: .35rem; color: var(--red); }
 .feedback .full.alt { font-size: 1.05rem; }
 .feedback .full b { color: var(--ink); }
+.ref-ex ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.ref-ex li { font-family: Georgia, serif; font-size: 1.05rem; margin: .35rem 0; }
+.ref-ex li .small { font-family: system-ui, sans-serif; }
+.ref-ex b { font-weight: 600; } .ref-ex b.me { color: var(--blue); }
+#ph-slips .slip { white-space: nowrap; }
 .ph-links { display: block; margin-top: .35rem; }
 .ph-links a { color: var(--blue); }
 #ph-list .lvl-badge { font-size: .62rem; padding: .05rem .35rem; justify-self: start; }

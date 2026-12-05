@@ -130,11 +130,12 @@
       <div id="ph-banner" class="road-banner"></div>
       <div class="card drill">
         <div class="meta">
-          <span class="small muted">Type the verbs in the right form.</span>
+          <span id="p-instr" class="small muted">Type the verbs in the right form.</span>
           <span id="p-review" class="review-tag" hidden title="A sentence from an earlier step">review</span>
           <span class="sess small muted" title="This session: right sentences / sentences, and current streak"><b id="p-score">0 / 0</b> · streak <b id="p-streak">0</b></span>
         </div>
         <form id="p-form" class="sentence" autocomplete="off"></form>
+        <div id="p-mc" class="mc" hidden></div>
         <div class="accents"></div>
         <div class="actions">
           <button id="p-check" class="primary">Vérifier <kbd>↵</kbd></button>
@@ -212,6 +213,7 @@
       <h2>Phrases roadmap</h2>
       <p class="muted small" id="ph-psummary"></p>
       <div id="ph-strip" class="road-strip"></div>
+      <p class="muted small" id="ph-slips"></p>
       <h2>Mastered forms by level and tense</h2>
       <p class="muted small">A form goes up one level (0–5) each time you get it right, and back to 0 when you miss it. Level 5 counts as mastered. Click a cell to drill that level in that tense.</p>
       <div id="level-grid" class="heatmap"></div>

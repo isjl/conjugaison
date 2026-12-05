@@ -852,16 +852,46 @@
   const cueHtml = (s) => esc(s).replace(/\*([^*]+)\*/g, '<u class="cue">$1</u>');
   const blankWidth = (b) => { const n = Math.max(...b.tuples.flatMap((t) => t.acc.map((a) => a.length))); return n <= 7 ? 8 : n <= 12 ? 13 : n <= 17 ? 18 : 23; };
   function renderPhrase(values = []) {
-    const { inst, review } = pq;
+    const { inst, review } = pq, mc = inst.frame.mc;
     $('#p-review').hidden = !review;
+    const field = (i) => mc
+      ? `<input type="hidden" class="answer" data-i="${i}" value="${esc(values[i] || '')}"><span class="slot" data-slot="${i}">${esc(values[i] || '…')}</span>`
+      : `<input class="answer" data-i="${i}" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" style="width:${blankWidth(inst.blanks[i])}ch" aria-label="${esc(inst.blanks[i].v)}" value="${esc(values[i] || '')}">`;
     $('#p-form').innerHTML = Phrases.segments(inst).map((x) => x.b === undefined ? cueHtml(x.t)
-      : `<span class="blank"><input class="answer" data-i="${x.b}" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" style="width:${blankWidth(inst.blanks[x.b])}ch" aria-label="${esc(inst.blanks[x.b].v)}" value="${esc(values[x.b] || '')}"><span class="hint">(${esc(inst.blanks[x.b].v)})</span><span class="fix" data-pfix="${x.b}"></span></span>${x.cmp ? ' ' + cueHtml(x.cmp) : ''}`).join('')
+      : `<span class="blank">${field(x.b)}<span class="hint">(${esc(inst.blanks[x.b].v)})</span><span class="fix" data-pfix="${x.b}"></span></span>${x.cmp ? ' ' + cueHtml(x.cmp) : ''}`).join('')
       + '<button type="submit" hidden></button>';
+    // multiple choice: a row of the verb's forms under the sentence for each blank, picked by click or 1–4
+    $('#p-instr').textContent = mc ? 'Choose the right form (click, or press 1–4).' : 'Type the verbs in the right form.';
+    $('#p-mc').hidden = !mc;
+    $('#p-mc').innerHTML = mc ? inst.blanks.map((b, i) => `<div class="mc-row" data-row="${i}">${inst.blanks.length > 1 ? `<span class="hint">(${esc(b.v)})</span>` : ''}${b.choices.map((c, k) =>
+      `<button type="button" class="mc-opt${values[i] === c ? ' sel' : ''}" data-mi="${i}" data-mv="${esc(c)}"><kbd>${k + 1}</kbd> ${esc(c)}</button>`).join('')}</div>`).join('') : '';
     $('#p-feedback').innerHTML = '';
     $('#p-check').innerHTML = 'Vérifier <kbd>↵</kbd>'; $('#p-giveup').hidden = false; $('#p-skip').hidden = false; $('#p-listen').hidden = true;
+    if (mc) { mcActive(); $('#p-check').focus(); return; }
     const inputs = [...$('#p-form').querySelectorAll('input')];
     (inputs.find((i) => !i.value) || inputs[0])?.focus();
   }
+  // the row that number keys answer: the first blank without a pick
+  function mcActive() {
+    const vals = pValues(), i = vals.findIndex((v) => !v);
+    document.querySelectorAll('#p-mc .mc-row').forEach((r) => r.classList.toggle('active', +r.dataset.row === i));
+    return i;
+  }
+  function mcPick(i, val) {
+    if (!pq || pAnswered || !pq.inst.frame.mc) return;
+    $(`#p-form input[data-i="${i}"]`).value = val;
+    $(`#p-form [data-slot="${i}"]`).textContent = val;
+    document.querySelectorAll(`#p-mc [data-mi="${i}"]`).forEach((b) => b.classList.toggle('sel', b.dataset.mv === val));
+    if (mcActive() < 0) checkPhrase(false);
+  }
+  $('#p-mc').addEventListener('mousedown', (e) => e.preventDefault());
+  $('#p-mc').addEventListener('click', (e) => { const b = e.target.closest('[data-mi]'); if (b) mcPick(+b.dataset.mi, b.dataset.mv); });
+  document.addEventListener('keydown', (e) => {
+    if (current !== 'phrases' || !pq?.inst.frame.mc || pAnswered || e.altKey || e.ctrlKey || e.metaKey || !/^[1-9]$/.test(e.key)) return;
+    if (e.target.matches?.('input[type=text], input:not([type]), textarea, select')) return;
+    const i = mcActive(), b = i >= 0 && document.querySelectorAll(`#p-mc [data-mi="${i}"]`)[+e.key - 1];
+    if (b) { e.preventDefault(); mcPick(i, b.dataset.mv); }
+  });
   function cancelPAuto() {
     if (pTimer) { clearInterval(pTimer); pTimer = null; }
     if (pAnswered) $('#p-check').innerHTML = 'Suivant → <kbd>↵</kbd>';
@@ -889,14 +919,15 @@
     let best = null;
     pq.inst.frame.tuples.forEach((_, j) => {
       const gs = pq.inst.blanks.map((b, i) => grade(values[i] || '', b.tuples[j].acc));
-      const oks = gs.map((g) => g === 'ok' || (g === 'accent' && !S.strict));
+      // multiple choice: accents count (fut / fût are different forms)
+      const oks = gs.map((g) => g === 'ok' || (g === 'accent' && !S.strict && !pq.inst.frame.mc));
       const score = oks.filter(Boolean).length;
       if (!best || score > best.score) best = { j, gs, oks, score };
     });
     best.ok = best.oks.every(Boolean);
     return best;
   }
-  function recordPhrase(frame, step, ok, review) {
+  function recordPhrase(frame, step, ok, review, mist = []) {
     const X = ph(), prev = { f: X.f[frame.id] && { ...X.f[frame.id] }, h: X.h[step] && [...X.h[step]], m: X.m[step] && { ...X.m[step] }, done: X.done[step] };
     const it = X.f[frame.id] ? { ...X.f[frame.id] } : { b: 0, c: 0, w: 0, t: 0, n: 0 };
     const first = !it.n;
@@ -906,12 +937,14 @@
     const m = X.m[frame.step] ||= { fn: 0, fc: 0, rn: 0, rc: 0 };
     if (first) { m.fn++; if (ok) m.fc++; } else { m.rn++; if (ok) m.rc++; }
     if (!review) { const h = X.h[step] ||= []; h.push(ok ? 1 : 0); if (h.length > 30) h.shift(); }
+    const xs = X.x ||= {};
+    for (const k of mist) xs[k] = (xs[k] || 0) + 1;
     const d = dayStr();
     P.days[d] ||= { n: 0, c: 0 };
     P.days[d].n++; if (ok) P.days[d].c++;
     P.days[d].m = countMastered();
     saveP();
-    return { frame: frame.id, fstep: frame.step, step, prev, prevM: prev.m, d, ok };
+    return { frame: frame.id, fstep: frame.step, step, prev, prevM: prev.m, d, ok, mist };
   }
   function unrecordPhrase(r) {
     const X = ph();
@@ -924,6 +957,7 @@
     else { const m = X.m[mStep]; if (m) { const first = !r.prev.f; if (first) { m.fn--; if (r.ok) m.fc--; } else { m.rn--; if (r.ok) m.rc--; } } }
     const dd = P.days[r.d];
     if (dd) { dd.n--; if (r.ok) dd.c--; if (dd.n <= 0) delete P.days[r.d]; }
+    for (const k of r.mist || []) if (X.x?.[k] && !--X.x[k]) delete X.x[k];
   }
   function checkPhStep() {
     const st = phStep(S.phStep), pr = phProgress(st);
@@ -933,8 +967,13 @@
     if (next) { S.phStep = next.id; saveS(); }
     toast(next ? `🎉 Phrases step ${phIdx(st) + 1} done: ${st.title}. Next: ${next.title}` : '🎉 You finished every Phrases step so far. More are coming; pick any step to review it.');
   }
+  const slipName = (k) => {
+    if (k.startsWith('t:')) { const [got, want] = k.slice(2).split('>'); return `${tName(got)} instead of ${tName(want)}`; }
+    return { 'aux:e': 'avoir instead of être', 'aux:a': 'être instead of avoir', agree: 'participle agreement', person: 'form for another subject', accent: 'accents', other: 'misspelt or another verb' }[k] || k;
+  };
+  const tName = (t) => t === 'inf' ? 'infinitive' : E.TENSE[t].name.toLowerCase();
   const DIAG = {
-    tense: (d, b, tu) => `that’s the ${E.TENSE[d.t].name.toLowerCase()}; here it’s the ${tu.ts.map((t) => E.TENSE[t].name.toLowerCase()).join(' or the ')}`,
+    tense: (d, b, tu) => `that’s the ${tName(d.t)}; here it’s the ${tu.ts.map(tName).join(' or the ')}`,
     aux: (d, b) => `${esc(b.v)} takes ${d.ax === 'e' ? 'être' : 'avoir'} here, not ${d.ax === 'e' ? 'avoir' : 'être'}`,
     agree: (d) => d.ax === 'e' ? 'check the agreement: with être the participle agrees with the subject' : 'with avoir the participle does not agree with the subject',
     person: () => 'right tense, but that is the form for another subject',
@@ -950,22 +989,33 @@
     const r = giveUp ? { j: 0, gs: values.map(() => 'no'), oks: values.map(() => false), ok: false } : gradePhrase(values);
     const { inst, review } = pq, frame = inst.frame, ok = r.ok;
     const before = { ...psess };
-    const rec = recordPhrase(frame, S.phStep, ok, review);
+    // what each wrong blank was: another tense, the wrong auxiliary… (counted for Progrès)
+    const diags = inst.blanks.map((b, i) => (giveUp || r.oks[i] || !values[i].trim()) ? null
+      : r.gs[i] === 'accent' && !frame.mc ? { kind: 'accent' } : Phrases.diagnose(b, b.tuples[r.j], values[i], frame.mc ? norm : phNorm, frame.mcTs) || { kind: 'other' });
+    const mist = diags.filter(Boolean).map((d, n) => d.kind === 'tense' ? `t:${d.t}>${inst.blanks[diags.indexOf(d)].tuples[r.j].ts[0]}` : d.kind === 'aux' ? `aux:${d.ax}` : d.kind);
+    const rec = recordPhrase(frame, S.phStep, ok, review, mist);
     pushUndo('phr', { q: { frame: frame.id, subj: inst.subj, picks: inst.picks, review }, values, rec, sess: before, phStep: S.phStep });
     psess.n++; if (ok) { psess.c++; psess.streak++; } else psess.streak = 0;
     updPScore();
     const inputs = [...$('#p-form').querySelectorAll('input')];
     const answers = inst.blanks.map((b, i) => r.oks[i] ? values[i].trim().toLowerCase() : b.tuples[r.j].disp);
+    if (frame.mc) inst.blanks.forEach((b, i) => {
+      $(`#p-form [data-slot="${i}"]`).className = 'slot ' + (r.oks[i] ? 'ok' : 'bad');
+      document.querySelectorAll(`#p-mc [data-mi="${i}"]`).forEach((x) => {
+        x.disabled = true;
+        if (b.tuples[r.j].acc.includes(x.dataset.mv)) x.classList.add('right'); else if (x.dataset.mv === values[i]) x.classList.add('wrong');
+      });
+    });
     inputs.forEach((inp) => {
       const i = +inp.dataset.i; inp.readOnly = true; inp.className = 'answer ' + (r.oks[i] ? 'ok' : 'bad');
       $(`[data-pfix="${i}"]`).textContent = r.oks[i] ? (r.gs[i] === 'accent' ? '≈ ' + inst.blanks[i].tuples[r.j].disp : '') : '→ ' + inst.blanks[i].tuples[r.j].disp;
     });
     const sentence = (j, mine) => Phrases.segments(inst, inst.blanks.map((b, i) => mine ? answers[i] : b.tuples[j].disp)).map((x) => x.ans ? `<b>${esc(x.t)}</b>` : cueHtml(x.t)).join('');
-    const notes = giveUp ? [] : inst.blanks.map((b, i) => {
-      if (r.oks[i] || !values[i].trim()) return '';
-      if (r.gs[i] === 'accent') return `<div class="diag">✗ <b>${esc(values[i].trim())}</b>: check the accents.</div>`;
-      const d = Phrases.diagnose(b, b.tuples[r.j], values[i], phNorm);
-      return d ? `<div class="diag">✗ <b>${esc(values[i].trim())}</b>: ${DIAG[d.kind](d, b, b.tuples[r.j])}.</div>` : '';
+    const notes = inst.blanks.map((b, i) => {
+      const d = diags[i];
+      if (!d || d.kind === 'other') return '';
+      if (d.kind === 'accent') return `<div class="diag">✗ <b>${esc(values[i].trim())}</b>: check the accents.</div>`;
+      return `<div class="diag">✗ <b>${esc(values[i].trim())}</b>: ${DIAG[d.kind](d, b, b.tuples[r.j])}.</div>`;
     }).join('');
     const others = frame.tuples.map((_, j) => j).filter((j) => j !== r.j).map((j) => sentence(j));
     const verdict = ok ? `<span class="verdict ok">✓ Correct</span>` : `<span class="verdict bad">${giveUp ? 'Answer:' : '✗ Not quite:'}</span>`;
@@ -1051,7 +1101,30 @@
           ${conjTable(v, t.id)}
           <div class="mini">${esc(t.rule)}</div>
           ${S.showUse !== false && t.use ? `<div class="use">${t.use}${phLinks(t.id)}</div>` : ''}</div>`; }).join('')}
-      </div>`;
+      </div>${refExamples(v)}`;
+  }
+  // Up to six Phrases sentences that use this verb, one per step, answers filled in.
+  function refExamples(v) {
+    const found = [];
+    for (const st of PS) for (const f of st.frames) {
+      const bl = f.parts.filter((p) => p.k === 'b');
+      bl.forEach((p, i) => { const oi = p.opts.findIndex((o) => o.v === v.i); if (oi >= 0) found.push({ st, f, i, oi }); });
+    }
+    // one per step, as many different tenses as possible, then in roadmap order
+    const perStep = new Map();
+    for (const x of found.sort(() => Math.random() - 0.5)) if (!perStep.has(x.st.id)) perStep.set(x.st.id, x);
+    const pool = [...perStep.values()], seenT = new Set(), ex = [];
+    for (const x of pool) { const t = x.f.tuples[0][x.i][0]; if (ex.length < 6 && !seenT.has(t)) { seenT.add(t); ex.push(x); } }
+    for (const x of pool) if (ex.length < 6 && !ex.includes(x)) ex.push(x);
+    ex.sort((a, b) => phIdx(a.st) - phIdx(b.st));
+    if (!ex.length) return '';
+    return `<div class="card ref-ex"><h3>In sentences</h3><ul>${ex.map(({ st, f, i, oi }) => {
+      const opts = []; opts[i] = oi;
+      const inst = Phrases.instantiate(f, Math.random, { opts });
+      const segs = Phrases.segments(inst, inst.blanks.map((b) => b.tuples[0].acc[0]));
+      const t = inst.blanks[i].tuples[0].ts[0];
+      return `<li>${segs.map((x) => x.ans ? (x.b === i ? `<b class="me">${esc(x.t)}</b>` : `<b>${esc(x.t)}</b>`) : cueHtml(x.t)).join('')}
+        <span class="small muted"> · ${tName(t)} · <a href="#" data-goph="${st.id}">${esc(st.title)}</a></span></li>`; }).join('')}</ul></div>`;
   }
   let browseLevel = 0, browseCat = 'all', browseShown = 120;
   function renderBrowse() {
@@ -1133,6 +1206,8 @@
     $('#ph-strip').innerHTML = PS.map((st, i) => { const pr = phProgress(st), m = ph().m[st.id];
       return `<button class="rs ${st.id === phCur.id ? 'cur' : ''}" data-prstep="${st.id}" title="${i + 1}. ${esc(st.title)} (~${st.lvl}): ${pr.done ? 'done' : `${pr.right} of last ${pr.n} right`}${m ? ` · first time ${pct(m.fc, m.fn)}, seen before ${pct(m.rc, m.rn)}` : ''}"
         style="background:${pr.frac ? heat(pr.frac) : 'var(--surface2)'};color:${pr.frac > .55 ? '#fff' : 'inherit'}">${pr.done ? '✓' : i + 1}</button>`; }).join('');
+    const slips = Object.entries(ph().x || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    $('#ph-slips').innerHTML = slips.length ? `Your most common slips: ${slips.map(([k, n]) => `<span class="slip">${esc(slipName(k))} <b>×${n}</b></span>`).join(' · ')}` : '';
 
     // level × tense: mastered forms out of all forms
     const tot = {}, mas = {}, seenF = {};

@@ -27,7 +27,17 @@ for (const st of PH.STEPS) {
     for (const b of blanks) {
       if (b.at && !PH.SUBJ[b.at]) err(`${f.id}: unknown @${b.at}`);
       for (const o of b.opts) if (!E.verb(o.v)) err(`${f.id}: unknown verb ${o.v}`);
+      // the infinitive of a se-verb changes with the subject (me lever, te lever): not supported
+      if (f.tuples.some((t) => t[blanks.indexOf(b)].includes('inf'))) for (const o of b.opts) if (E.verb(o.v)?.s) err(`${f.id}: inf blank with se-verb ${o.v}`);
     }
+    // ne … pas around a compound tense would put pas after the participle (n’aurait vu pas)
+    f.parts.forEach((p, k) => {
+      if (p.k !== 'b' || !f.tuples.some((t) => t[blanks.indexOf(p)].some((x) => E.COMPOUND[x]))) return;
+      const pv = f.parts[k - 1], nx = f.parts[k + 1];
+      // short adverbs go between the auxiliary and the participle (j’ai déjà fini), not after
+      if (nx && nx.k === 't' && /^\s*\*?(déjà|jamais|encore|souvent|bien|mieux|toujours|trop(?! tard)|vite|tout(?! de suite))\b/.test(nx.s)) err(`${f.id}: adverb after a compound blank: "${nx.s.trim().slice(0, 20)}"`);
+      if (pv && pv.k === 't' && /\bn(e |’|')$/.test(pv.s) && nx && nx.k === 't' && /^\s*(pas|jamais|rien|plus|guère)\b/.test(nx.s)) err(`${f.id}: negation around a compound blank`);
+    });
     if (errors) continue;
     // every subject × every combination of verb options
     const combos = blanks.reduce((acc, b) => acc.flatMap((c) => b.opts.map((_, i) => [...c, i])), [[]]);
@@ -38,6 +48,10 @@ for (const st of PH.STEPS) {
         if (!tu.acc.length) err(`${f.id} [${subj}] blank ${i + 1} (${b.v}, ${tu.ts.join('+')}, tuple ${j}): no form`);
         for (const a of tu.acc) if (!a || /\s$|\s\s|^\s/.test(a)) err(`${f.id} [${subj}] ${b.v}: odd form "${a}"`);
       }));
+      if (f.mc) inst.blanks.forEach((b, i) => {
+        if (!b.choices || b.choices.length < 3) err(`${f.id} [${subj}] ${b.v}: only ${b.choices?.length || 0} choices`);
+        if (!b.tuples.some((tu) => tu.acc.some((a) => b.choices.includes(a)))) err(`${f.id} [${subj}] ${b.v}: the answer is not among the choices`);
+      });
     }
   }
   console.log(`${st.id.padEnd(12)} ${String(st.frames.length).padStart(3)} frames  ${String(variants).padStart(5)} sentences`);
