@@ -249,3 +249,27 @@ table.shortcuts kbd { margin: 0; font-size: .75rem; }
 .picker button small { font: .6rem ui-monospace, Menlo, monospace; color: var(--muted); min-height: .6rem; margin-top: 2px; }
 .picker button.on { background: var(--blue); color: #fff; } .picker button.on small { color: rgba(255,255,255,.8); }
 .picker .pk-hint { font-size: .7rem; color: var(--muted); padding: 0 .4rem; white-space: nowrap; }
+
+/* answer buttons: one line */
+.card .actions { flex-wrap: nowrap; }
+.card .actions button { white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+@media (max-width: 640px) {
+  .card .actions { gap: .35rem; }
+  .card .actions button { padding: .5rem .7rem; font-size: .92rem; }
+  .card .actions .lbl { display: none; }
+}
+.accents[hidden] { display: none; }
+/* custom lists */
+.list-bar { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-top: .8rem; }
+.list-bar select { margin-left: .3rem; }
+.list-name { border: 0; border-bottom: 1px dashed var(--line); background: none; font-weight: 600; padding: .25rem .1rem; min-width: 8rem; flex: 1; }
+.list-name:focus { outline: none; border-bottom-color: var(--blue); }
+.list-bar .button { padding: .35rem .8rem; font-size: .88rem; }
+.list-bar .button:disabled { opacity: .45; cursor: default; }
+.adder { display: flex; gap: .4rem; align-items: flex-end; }
+.adder .button { margin-top: .6rem; padding: .55rem 1rem; border-radius: 10px; cursor: pointer; }
+.list-msg { margin-top: .4rem; line-height: 1.5; }
+.list-msg .ok { color: var(--good); } .list-msg .bad { color: var(--red); }
+.linkish { border: 0; background: none; color: var(--blue); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
+.accents[hidden] + .actions { margin-top: 1.2rem; }
+.list-bar select { padding: .3rem .5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: .9rem; }

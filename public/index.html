@@ -28,7 +28,7 @@
       <div class="seg" id="mode">
         <button data-mode="roadmap">Roadmap</button>
         <button data-mode="level">By level</button>
-        <button data-mode="list">My verbs <span id="list-count"></span></button>
+        <button data-mode="list">Custom</button>
       </div>
 
       <div id="by-roadmap" hidden>
@@ -45,12 +45,20 @@
       </div>
 
       <div id="by-list" hidden>
-        <div class="row-label">Your list <button type="button" id="preset-13">Load the 13 key irregulars</button><button type="button" id="list-clear">Clear</button></div>
+        <div class="list-bar">
+          <label class="small muted">List <select id="list-select"></select></label>
+          <input id="list-name" class="list-name" aria-label="List name" spellcheck="false">
+          <button type="button" id="list-new" class="ghost button">+ New list</button>
+          <button type="button" id="list-delete" class="ghost button">Delete list</button>
+        </div>
+        <div class="row-label"><span id="list-n"></span> <button type="button" id="preset-13">+ the 13 key irregulars</button><button type="button" id="list-clear">Clear</button></div>
         <div id="list-chips" class="chips"></div>
         <div class="adder">
-          <input id="list-add" list="verb-names" placeholder="Add a verb: type an infinitive…" autocomplete="off" spellcheck="false">
+          <input id="list-add" list="verb-names" placeholder="Add verbs: one infinitive, or several separated by commas (parler, finir, se lever)" autocomplete="off" spellcheck="false">
+          <button type="button" id="list-add-btn" class="primary button">Add</button>
         </div>
-        <p class="muted small">You can also add verbs from the Verbes tab.</p>
+        <div id="list-msg" class="list-msg small" aria-live="polite"></div>
+        <p class="muted small">You can also add verbs from the Verbes tab. Lists are saved in this browser.</p>
       </div>
 
       <div id="tense-row">
@@ -78,10 +86,10 @@
         <div class="accents"></div>
         <div class="actions">
           <button id="d-check" class="primary">Vérifier <kbd>↵</kbd></button>
-          <button id="d-giveup" class="ghost">Je ne sais pas <kbd id="giveup-key">↵ on empty</kbd></button>
+          <button id="d-giveup" class="ghost">Je ne sais pas <kbd id="giveup-key">↵</kbd></button>
           <button id="d-skip" class="ghost">Passer <kbd>Esc</kbd></button>
-          <button id="d-listen" class="ghost" hidden>🔊 Écouter <kbd data-k="L"></kbd></button>
-          <button id="d-undo" class="ghost" hidden title="Undo the last answer">↶ Annuler <kbd data-k="Z"></kbd></button>
+          <button id="d-listen" class="ghost" hidden>🔊<span class="lbl"> Écouter</span> <kbd data-k="L"></kbd></button>
+          <button id="d-undo" class="ghost" hidden title="Undo the last answer">↶<span class="lbl"> Annuler</span> <kbd data-k="Z"></kbd></button>
         </div>
         <div id="d-prev" class="prev small" aria-live="polite"></div>
         <div id="d-feedback" class="feedback" aria-live="polite"></div>
@@ -103,8 +111,8 @@
         <div class="actions">
           <button id="t-check" class="primary">Vérifier <kbd>↵</kbd></button>
           <button id="t-next" class="ghost">Nouveau tableau <kbd>Esc</kbd></button>
-          <button id="t-listen" class="ghost" hidden>🔊 Écouter <kbd data-k="L"></kbd></button>
-          <button id="t-undo" class="ghost" hidden title="Undo the last check">↶ Annuler <kbd data-k="Z"></kbd></button>
+          <button id="t-listen" class="ghost" hidden>🔊<span class="lbl"> Écouter</span> <kbd data-k="L"></kbd></button>
+          <button id="t-undo" class="ghost" hidden title="Undo the last check">↶<span class="lbl"> Annuler</span> <kbd data-k="Z"></kbd></button>
         </div>
         <div id="t-feedback" class="feedback" aria-live="polite"></div>
       </div>
@@ -132,6 +140,7 @@
       <h2 class="first">Answering</h2>
       <label class="toggle"><input type="checkbox" data-set="strict"> Strict accents (a missing accent counts as wrong)</label>
       <label class="toggle"><input type="checkbox" data-set="autoAccept"> Accept the answer as soon as it is typed correctly (Pratique: no need to press Enter)</label>
+      <label class="toggle"><input type="checkbox" data-set="accentButtons"> Show accent buttons under the answer (é è ê à … with ⌥/Alt + 1…0)</label>
       <label class="toggle"><input type="checkbox" data-set="accentPicker"> Accent picker: after typing a, c, e, i, o or u, press ↓ (or 1–4) for its accented forms</label>
       <label class="toggle"><input type="checkbox" data-set="revealOnEmpty"> Pressing Enter on an empty answer reveals it (same as “Je ne sais pas”)</label>
 

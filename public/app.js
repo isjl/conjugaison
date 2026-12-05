@@ -21,14 +21,19 @@
   const S = Object.assign({
     mode: 'roadmap', step: Roadmap.STEPS[0].id, review: true, levels: [0], cats: Object.keys(E.CATS), pron: true,
     list: [...KEY13], tenses: E.TENSES.map((t) => t.id), strict: true,
-    revealOnEmpty: true, autoAccept: true, accentPicker: true, showTip: true, showTable: true, nextDelay: 0,
+    revealOnEmpty: true, autoAccept: true, accentPicker: true, accentButtons: false, showTip: true, showTable: true, nextDelay: 0,
     autoSpeak: true, voice: '', rate: 0.9,
   }, load(LS_S, {}));
   const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const MOD = IS_MAC ? '⌥' : 'Alt+';
   document.querySelectorAll('kbd[data-k]').forEach((k) => { k.textContent = MOD + k.dataset.k; });
   document.querySelectorAll('.modkey').forEach((k) => { k.textContent = MOD; });
-  S.list = S.list.filter((i) => E.verb(i));
+  // Custom mode keeps several named lists (older versions had a single S.list).
+  if (!Array.isArray(S.lists) || !S.lists.length) S.lists = [{ name: 'My verbs', verbs: S.list || [...KEY13] }];
+  delete S.list;
+  for (const l of S.lists) l.verbs = l.verbs.filter((i) => E.verb(i));
+  S.li = Math.min(Math.max(0, S.li | 0), S.lists.length - 1);
+  const myList = () => S.lists[S.li];
   if ((S.rev || 0) < 3) { S.nextDelay = 0; S.rev = 3; }   // 2026-12: the default delay became 0 s
   const saveP = () => localStorage.setItem(LS_P, JSON.stringify(P));
   const saveS = () => localStorage.setItem(LS_S, JSON.stringify(S));
@@ -158,7 +163,7 @@
   // ---------- selection ----------
   function poolVerbs() {
     if (S.mode === 'roadmap') return stepOf(S.step).verbs.map(E.verb);
-    if (S.mode === 'list') return S.list.map(E.verb).filter(Boolean).sort((a, b) => a.r - b.r);
+    if (S.mode === 'list') return myList().verbs.map(E.verb).filter(Boolean).sort((a, b) => a.r - b.r);
     const lv = new Set(S.levels), cats = new Set(S.cats);
     return VERBS.filter((v) => lv.has(v.l) && cats.has(v.c) && (S.pron || !v.s));
   }
@@ -179,7 +184,10 @@
         <span class="pbar"><i style="width:${Math.round(100 * pr.frac)}%"></i></span></button></li>`;
     }).join('');
     $('#by-list').hidden = S.mode !== 'list';
-    $('#list-count').textContent = `(${S.list.length})`;
+    $('#list-select').innerHTML = S.lists.map((l, i) => `<option value="${i}" ${i === S.li ? 'selected' : ''}>${esc(l.name)} (${l.verbs.length})</option>`).join('');
+    $('#list-name').value = myList().name;
+    $('#list-delete').disabled = S.lists.length < 2;
+    $('#list-n').textContent = `${myList().verbs.length} verb${myList().verbs.length === 1 ? '' : 's'}`;
     const cats = new Set(S.cats);
     const count = (l) => VERBS.filter((v) => v.l === l && cats.has(v.c) && (S.pron || !v.s)).length;
     $('#level-chips').innerHTML = E.LEVELS.map((L, l) =>
@@ -187,13 +195,14 @@
     $('#cat-chips').innerHTML = Object.entries(E.CATS).map(([c, name]) =>
       `<button class="chip ${S.cats.includes(c) ? 'on' : ''}" data-cat="${c}">${name}</button>`).join('')
       + `<button class="chip ${S.pron ? 'on' : ''}" data-pron="1">se + verb (pronominal)</button>`;
-    $('#list-chips').innerHTML = S.list.length
-      ? S.list.map((i) => `<span class="chip on removable">${esc(i)}<button data-remove="${esc(i)}" aria-label="Remove ${esc(i)}">×</button></span>`).join('')
+    $('#list-chips').innerHTML = myList().verbs.length
+      ? myList().verbs.map((i) => `<span class="chip on removable">${esc(i)}<button data-remove="${esc(i)}" aria-label="Remove ${esc(i)}">×</button></span>`).join('')
       : '<span class="muted small">Empty. Add verbs below.</span>';
     $('#tense-chips').innerHTML = E.TENSES.map((t) => `<button class="chip ${S.tenses.includes(t.id) ? 'on' : ''}" data-tense="${t.id}">${t.name}</button>`).join('');
     const n = poolVerbs().length;
     renderBanner();
     if (S.mode === 'roadmap') { const st = stepOf(S.step); $('#settings-summary').textContent = `· Roadmap step ${stepIdx(st) + 1} of ${RM.length}: ${st.title}`; return; }
+    if (S.mode === 'list') { $('#settings-summary').textContent = `· ${myList().name}: ${n} verb${n === 1 ? '' : 's'} × ${S.tenses.length} tense${S.tenses.length === 1 ? '' : 's'}`; return; }
     $('#settings-summary').textContent = `· ${n.toLocaleString()} verb${n === 1 ? '' : 's'} × ${S.tenses.length} tense${S.tenses.length === 1 ? '' : 's'}`;
   }
   function settingsChanged() {
@@ -211,30 +220,82 @@
     else if (d.cat) { const n = toggle(S.cats, d.cat); if (n.length) S.cats = n; }
     else if (d.pron) S.pron = !S.pron;
     else if (d.tense) { const n = toggle(S.tenses, d.tense); if (n.length) S.tenses = n; }
-    else if (d.remove) S.list = S.list.filter((i) => i !== d.remove);
-    else if (b.id === 'preset-13') S.list = [...KEY13];
-    else if (b.id === 'list-clear') S.list = [];
+    else if (d.remove) myList().verbs = myList().verbs.filter((i) => i !== d.remove);
+    else if (d.addSuggest) { addVerbs(d.addSuggest); return; }
+    else if (b.id === 'preset-13') { addVerbs(KEY13.join(',')); return; }
+    else if (b.id === 'list-clear') { if (myList().verbs.length && !confirm(`Remove all ${myList().verbs.length} verbs from “${myList().name}”?`)) return; myList().verbs = []; }
+    else if (b.id === 'list-new') { S.lists.push({ name: `List ${S.lists.length + 1}`, verbs: [] }); S.li = S.lists.length - 1; S.mode = 'list'; $('#list-msg').innerHTML = ''; settingsChanged(); $('#list-name').select(); return; }
+    else if (b.id === 'list-delete') {
+      if (S.lists.length < 2 || !confirm(`Delete the list “${myList().name}” (${myList().verbs.length} verbs)? Your progress on these verbs is kept.`)) return;
+      S.lists.splice(S.li, 1); S.li = Math.max(0, S.li - 1); $('#list-msg').innerHTML = '';
+    }
+    else if (b.id === 'list-add-btn') { addVerbs($('#list-add').value); return; }
     else return;
     e.preventDefault();
     settingsChanged();
   });
-  function addToList(id) {
-    if (!E.verb(id)) return false;
-    if (!S.list.includes(id)) S.list.push(id);
-    S.mode = 'list';
-    settingsChanged();
-    return true;
+  // ----- adding verbs to a custom list: one or many, separated by commas, semicolons or new lines -----
+  const fold = (x) => strip(x.toLowerCase()).replace(/[’`´]/g, "'").replace(/\s+/g, ' ').trim();
+  const FOLDED = new Map(); for (const v of VERBS) if (!FOLDED.has(fold(v.i))) FOLDED.set(fold(v.i), v.i);
+  function findVerb(w) {
+    const t = w.toLowerCase().replace(/[’`´]/g, "'").replace(/\s+/g, ' ').replace(/^s' +/, "s'").trim();
+    const alts = [t, t.replace(/^se ([aeiouyéèêâîôh])/, "s'$1"), t.replace(/^s'(?=[^aeiouyéèêâîôh])/, 'se ')];
+    for (const a of alts) if (E.verb(a)) return a;
+    for (const a of alts) if (FOLDED.has(fold(a))) return FOLDED.get(fold(a));   // missing accents: preferer → préférer
+    return null;
   }
+  function editDist(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i]; let best = i;
+      for (let j = 1; j <= b.length; j++) { row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); best = Math.min(best, row[j]); }
+      if (best > max) return max + 1;
+      prev = row;
+    }
+    return prev[b.length];
+  }
+  function suggest(w) {
+    const f = fold(w); let best = null, bd = 3;
+    for (const v of VERBS) { const d = editDist(f, fold(v.i), 2); if (d < bd) { bd = d; best = v.i; } }
+    return best;
+  }
+  function addVerbs(text) {
+    const words = text.split(/[,;\n]+/).map((w) => w.trim()).filter(Boolean);
+    if (!words.length) return;
+    const added = [], had = [], missing = [], fixed = [];
+    const list = myList();
+    for (const w of words) {
+      const id = findVerb(w);
+      if (!id) { missing.push(w); continue; }
+      if (id !== w.toLowerCase().replace(/[’`´]/g, "'").replace(/\s+/g, ' ')) fixed.push(`${w} → ${id}`);   // e.g. preferer → préférer
+      if (list.verbs.includes(id) || added.includes(id)) had.push(id); else added.push(id);
+    }
+    list.verbs.push(...added);
+    S.mode = 'list';
+    $('#list-add').value = missing.join(', ');
+    const parts = [];
+    if (added.length) parts.push(`<span class="ok">Added ${added.length} verb${added.length === 1 ? '' : 's'}${added.length <= 6 ? ': ' + added.map(esc).join(', ') : ''}.</span>`);
+    if (fixed.length) parts.push(`<span class="muted">Read as ${fixed.map(esc).join(', ')}.</span>`);
+    if (had.length) parts.push(`<span class="muted">Already in the list: ${[...new Set(had)].map(esc).join(', ')}.</span>`);
+    if (missing.length) parts.push(`<span class="bad">Not found: ${missing.map((w) => { const sg = suggest(w);
+      return esc(w) + (sg ? ` (did you mean <button type="button" class="linkish" data-add-suggest="${esc(sg)}">${esc(sg)}</button>?)` : ''); }).join(', ')}.</span>
+      <span class="muted">Only the ${VERBS.length.toLocaleString()} most frequent verbs are included; type them as infinitives.</span>`);
+    $('#list-msg').innerHTML = parts.join(' ');
+    settingsChanged();
+  }
+  $('#list-add').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addVerbs(e.target.value); } });
+  // picking a single verb from the autocomplete adds it straight away
+  $('#list-add').addEventListener('input', (e) => { if (!e.inputType || e.inputType === 'insertReplacementText') { const v = e.target.value.trim(); if (E.verb(v)) addVerbs(v); } });
+  $('#list-select').addEventListener('change', (e) => { S.li = +e.target.value; $('#list-msg').innerHTML = ''; settingsChanged(); });
+  $('#list-name').addEventListener('change', (e) => { myList().name = e.target.value.trim() || `List ${S.li + 1}`; saveS(); renderSettings(); });
+  $('#list-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
   $('#road-banner').addEventListener('click', (e) => {
     if (!e.target.closest('#tip-toggle')) return;
     S.showTip = !S.showTip; saveS(); renderBanner();
     (current === 'drill' ? $('#d-input') : $('#t-form input'))?.focus();
   });
   $('#road-review').addEventListener('change', (e) => { S.review = e.target.checked; saveS(); });
-  $('#list-add').addEventListener('change', (e) => { if (addToList(e.target.value.trim())) e.target.value = ''; });
-  $('#list-add').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); if (addToList(e.target.value.trim())) e.target.value = ''; }
-  });
 
   // ---------- accent keys (buttons + Alt/⌥ + 1…0) ----------
   const ACC = ['é', 'è', 'ê', 'à', 'â', 'ç', 'î', 'ï', 'ô', 'û'];
@@ -253,6 +314,8 @@
     el.addEventListener('click', (e) => { const b = e.target.closest('[data-ch]'); if (b) insertAccent(b.dataset.ch); });
   });
   document.addEventListener('focusin', (e) => { if (e.target.classList?.contains('answer')) lastInput = e.target; });
+  const applyAccentButtons = () => document.querySelectorAll('.accents').forEach((el) => { el.hidden = !S.accentButtons; });
+  applyAccentButtons();
 
   // ---------- accent picker: type a base letter, then ↓/↑ (or a digit) turns it into an accented one ----------
   // Digits never occur in answers, so 1…4 right after a vowel can safely pick an accent.
@@ -337,8 +400,8 @@
   });
   function keyHints() {
     const k = (x) => `<kbd>${x}</kbd>`;
-    $('#d-keys').innerHTML = `${k('↵')} check / next · ${S.revealOnEmpty ? k('↵') + ' on empty: reveal · ' : ''}${k('Esc')} skip · ${k(MOD + 'Z')} undo · ${S.accentPicker ? `after a/c/e/i/o/u: ${k('↓')} or ${k('1')}–${k('4')} accent · ` : ''}${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen · ${k(MOD + 'P')} ${k(MOD + 'T')} ${k(MOD + 'V')} ${k(MOD + 'R')} ${k(MOD + 'S')} tabs`;
-    $('#t-keys').innerHTML = `${k('↵')} next field / check · ${k('Esc')} new table · ${k(MOD + 'Z')} undo · ${S.accentPicker ? `after a/c/e/i/o/u: ${k('↓')} or ${k('1')}–${k('4')} accent · ` : ''}${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen`;
+    $('#d-keys').innerHTML = `${k('↵')} check / next · ${S.revealOnEmpty ? k('↵') + ' on empty: reveal · ' : ''}${k('Esc')} skip · ${k(MOD + 'Z')} undo · ${S.accentPicker ? `after a/c/e/i/o/u: ${k('↓')} or ${k('1')}–${k('4')} accent · ` : ''}${S.accentButtons ? `${k(MOD + '1')}…${k(MOD + '0')} accents · ` : ''}${k(MOD + 'L')} listen · ${k(MOD + 'P')} ${k(MOD + 'T')} ${k(MOD + 'V')} ${k(MOD + 'R')} ${k(MOD + 'S')} tabs`;
+    $('#t-keys').innerHTML = `${k('↵')} next field / check · ${k('Esc')} new table · ${k(MOD + 'Z')} undo · ${S.accentPicker ? `after a/c/e/i/o/u: ${k('↓')} or ${k('1')}–${k('4')} accent · ` : ''}${S.accentButtons ? `${k(MOD + '1')}…${k(MOD + '0')} accents · ` : ''}${k(MOD + 'L')} listen`;
     $('#giveup-key').hidden = !S.revealOnEmpty;
     const rows = [
       ['↵ Enter', 'Check the answer · next question · next field (Tableau)'],
@@ -563,7 +626,7 @@
     else if (g === 'accent') verdict = `<span class="verdict warn">${ok ? '✓ Almost:' : '✗ Check the accents:'}</span>`;
     else verdict = `<span class="verdict bad">${giveUp ? 'Answer:' : '✗ Not quite:'}</span>`;
     const fullForm = E.full(cur.v, cur.t, cur.p, c.disp);
-    lastAns = `<span class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'}</span> ${esc(fullForm)} <span class="muted">· ${esc(cur.v.i)}, ${esc(E.TENSE[cur.t].name.toLowerCase())}</span>`;
+    lastAns = `<span class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'}</span> ${esc(fullForm)} <span class="muted">· ${esc(cur.v.i)}, ${esc(E.TENSE[cur.t].name.toLowerCase())} · level ${P.items[cur.k].b}/${MAX_BOX}</span>`;
     $('#d-prev').innerHTML = '';
     $('#d-feedback').innerHTML = `${verdict} <span class="full">${esc(fullForm)}</span>
       <span class="muted small"> · level ${P.items[cur.k].b}/${MAX_BOX}</span>
@@ -691,7 +754,7 @@
   const heat = (m) => `color-mix(in oklab, var(--good) ${Math.round(15 + m * 85)}%, var(--surface2))`;
   function renderRef() {
     const v = E.verb(refVerb);
-    const inList = S.list.includes(v.i);
+    const inList = myList().verbs.includes(v.i), ln = esc(myList().name);
     const aux = v.s ? 'être (pronominal)' : v.a === 'e' ? 'être' : v.a === 'b' ? 'être or avoir' : 'avoir';
     $('#ref-body').innerHTML = `
       <div class="ref-head">
@@ -699,7 +762,7 @@
           <div class="muted">${esc(v.g)} · ${esc(E.CATS[v.c])} · aux. ${aux} · participle <b>${esc(E.participles(v)[0])}</b>
           ${E.modelOf(v) !== E.baseInf(v) ? ` · like <a href="#" data-ref="${esc(E.modelOf(v))}">${esc(E.modelOf(v))}</a>` : ''} · #${v.r} by frequency</div></div>
         <div class="actions">
-          <button class="ghost" data-toggle-list="${esc(v.i)}">${inList ? '✓ In my verbs' : '+ Add to my verbs'}</button>
+          <button class="ghost" data-toggle-list="${esc(v.i)}">${inList ? `✓ In “${ln}”` : `+ Add to “${ln}”`}</button>
           <button class="primary" data-practise="${esc(v.i)}">Practise</button>
         </div>
       </div>
@@ -722,7 +785,7 @@
     $('#browse-list').innerHTML = list.slice(0, browseShown).map((v) => {
       const m = E.TENSES.map((t) => cellMastery(v.i, t.id)).filter((x) => x !== null);
       const style = m.length ? `style="border-color:${heat(m.reduce((a, b) => a + b, 0) / m.length)}"` : '';
-      return `<button class="bverb ${S.list.includes(v.i) ? 'mine' : ''}" data-ref="${esc(v.i)}" ${style} title="${esc(v.g)}">${esc(v.i)}<small>${esc(v.g)}</small></button>`;
+      return `<button class="bverb ${myList().verbs.includes(v.i) ? 'mine' : ''}" data-ref="${esc(v.i)}" ${style} title="${esc(v.g)}">${esc(v.i)}<small>${esc(v.g)}</small></button>`;
     }).join('') || '<p class="muted">No verbs.</p>';
     $('#browse-more').hidden = list.length <= browseShown;
     $('#browse-more').textContent = `Show more (${list.length - browseShown} left)`;
@@ -734,7 +797,7 @@
     const d = b.dataset;
     if (d.ref) { refVerb = d.ref; renderRef(); $('#ref-body').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (d.toggleList) {
-      S.list = S.list.includes(d.toggleList) ? S.list.filter((i) => i !== d.toggleList) : [...S.list, d.toggleList];
+      const l = myList(); l.verbs = l.verbs.includes(d.toggleList) ? l.verbs.filter((i) => i !== d.toggleList) : [...l.verbs, d.toggleList];
       saveS(); renderSettings(); renderRef(); renderBrowse();
     } else if (d.practise) { show('table'); newTableau(d.practise, rand(tenseList().filter((t) => E.persons(E.verb(d.practise), t).length)) || 'present'); }
     else if (d.tab) { const [vi, t] = d.tab.split('|'); show('table'); newTableau(vi, t); }
@@ -872,7 +935,7 @@
       S[k] = el.type === 'checkbox' ? el.checked : (el.type === 'range' || k === 'nextDelay') ? +el.value : el.value;
       if (k === 'rate') $('#rate-val').textContent = S.rate.toFixed(2) + '×';
     } else if (el.id === 'voice') S.voice = el.value;
-    saveS(); keyHints();
+    saveS(); keyHints(); applyAccentButtons();
   });
   $('#voice-test').addEventListener('click', () => speak('Bonjour ! Je vais apprendre le français.'));
 
