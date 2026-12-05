@@ -11,6 +11,7 @@ Live at <https://longkutoy.com/conjugaison/>.
 - `public/`: the deployed site
   - `engine.js`: builds every form from `verbs.json` (simple tenses from templates; compound tenses, agreement, pronominal pronouns, elision and impératif in code)
   - `app.js`: drill, tableau, verb browser and progress views, plus the spaced-repetition logic
+  - `roadmap.js`: the study roadmap, 26 small steps (one tense × a few verbs, one verb per conjugation pattern) in teaching order
   - `verbs.json`: generated, do not edit by hand
 - `scripts/build.py`: generates `public/verbs.json`
 - `data/glosses.tsv`: English meanings (hand-written)

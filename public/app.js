@@ -19,9 +19,9 @@
 
   let P = load(LS_P, {}); P.items ||= {}; P.days ||= {};
   const S = Object.assign({
-    mode: 'level', levels: [0], cats: Object.keys(E.CATS), pron: true,
+    mode: 'roadmap', step: Roadmap.STEPS[0].id, review: true, levels: [0], cats: Object.keys(E.CATS), pron: true,
     list: [...KEY13], tenses: E.TENSES.map((t) => t.id), strict: true,
-    revealOnEmpty: true, autoAccept: true, showTable: true, nextDelay: 2,
+    revealOnEmpty: true, autoAccept: true, showTable: true, nextDelay: 0,
     autoSpeak: true, voice: '', rate: 0.9,
   }, load(LS_S, {}));
   const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -29,6 +29,7 @@
   document.querySelectorAll('kbd[data-k]').forEach((k) => { k.textContent = MOD + k.dataset.k; });
   document.querySelectorAll('.modkey').forEach((k) => { k.textContent = MOD; });
   S.list = S.list.filter((i) => E.verb(i));
+  if ((S.rev || 0) < 3) { S.nextDelay = 0; S.rev = 3; }   // 2026-12: the default delay became 0 s
   const saveP = () => localStorage.setItem(LS_P, JSON.stringify(P));
   const saveS = () => localStorage.setItem(LS_S, JSON.stringify(S));
 
@@ -62,6 +63,7 @@
     const d = dayStr();
     P.days[d] ||= { n: 0, c: 0 };
     P.days[d].n++; if (ok) P.days[d].c++;
+    P.days[d].m = countMastered();
     saveP();
     return { k, prev, d, ok };
   }
@@ -69,8 +71,9 @@
   function unrecord(r) {
     if (r.prev) P.items[r.k] = r.prev; else delete P.items[r.k];
     const dd = P.days[r.d];
-    if (dd) { dd.n--; if (r.ok) dd.c--; if (dd.n <= 0) delete P.days[r.d]; }
+    if (dd) { dd.n--; if (r.ok) dd.c--; if (dd.n <= 0) delete P.days[r.d]; else dd.m = countMastered(); }
   }
+  const countMastered = () => { let m = 0; for (const k in P.items) if (P.items[k].b >= MAX_BOX) m++; return m; };
   function cellMastery(vi, t) {
     const v = E.verb(vi), ps = E.persons(v, t);
     if (!ps.length) return null;
@@ -87,18 +90,93 @@
   }
   const rand = (a) => a[Math.floor(Math.random() * a.length)];
 
+  // ---------- roadmap ----------
+  const RM = Roadmap.STEPS, SOLID = Roadmap.SOLID;
+  const stepOf = (id) => RM.find((s) => s.id === id) || RM[0];
+  const stepIdx = (s) => RM.indexOf(s);
+  const stepKeys = (s) => s.verbs.flatMap((vi) => E.persons(E.verb(vi), s.t).map((p) => key(vi, s.t, p)));
+  function stepProgress(s) {
+    const ks = stepKeys(s); let pts = 0, solid = 0;
+    for (const k of ks) { const b = P.items[k]?.b || 0; pts += Math.min(b, SOLID); if (b >= SOLID) solid++; }
+    return { frac: pts / (ks.length * SOLID), solid, n: ks.length, done: solid === ks.length };
+  }
+  // First unfinished step, looking from index `from` onwards (wrapping round).
+  function openStep(from = 0) {
+    for (let i = 0; i < RM.length; i++) { const s = RM[(from + i) % RM.length]; if (!stepProgress(s).done) return s; }
+    return null;
+  }
+  // Other verbs with the same conjugation pattern as the step's verbs ("learn one, get these free").
+  function sameAs(s) {
+    const inStep = new Set(s.verbs), out = [];
+    for (const vi of s.verbs) {
+      const v = E.verb(vi);
+      out.push(...VERBS.filter((w) => w.t === v.t && !w.s && !inStep.has(w.i) && !out.includes(w.i)).slice(0, 2).map((w) => w.i));
+    }
+    return out.slice(0, 8);
+  }
+  const announced = new Set();   // steps already celebrated (or done when picked)
+  function selectStep(id) { S.step = id; if (stepProgress(stepOf(id)).done) announced.add(id); }
+  // A form from an earlier step that is not mastered yet, weakest first (spaced review).
+  function reviewItem() {
+    const cur = stepIdx(stepOf(S.step)), items = [], w = [];
+    for (const s of RM.slice(0, cur)) for (const k of stepKeys(s)) {
+      const it = P.items[k];
+      if (!it || it.b >= MAX_BOX || recent.includes(k)) continue;
+      const [vi, t, p] = k.split('|'); items.push({ v: E.verb(vi), t, p: +p, k }); w.push((MAX_BOX + 1 - it.b) ** 2);
+    }
+    return items.length ? weightedPick(items, w) : null;
+  }
+  function checkStep() {
+    if (S.mode !== 'roadmap') return;
+    const s = stepOf(S.step);
+    if (announced.has(s.id) || !stepProgress(s).done) { renderBanner(); return; }
+    announced.add(s.id);
+    const next = openStep(stepIdx(s) + 1);
+    if (next) selectStep(next.id);
+    saveS(); renderSettings();
+    toast(next ? `🎉 Step ${stepIdx(s) + 1} done: ${s.title}. Next: ${E.TENSE[next.t].name} · ${next.title}.`
+      : '🎉 You finished the whole roadmap! Keep forms fresh with “By level”, or pick any step to review it.');
+  }
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
+  }
+  function renderBanner() {
+    const b = $('#road-banner');
+    b.hidden = S.mode !== 'roadmap' || !(current === 'drill' || current === 'table');
+    if (b.hidden) return;
+    const s = stepOf(S.step), pr = stepProgress(s), like = sameAs(s);
+    b.innerHTML = `<div class="rb-top"><span class="muted small">Step ${stepIdx(s) + 1} of ${RM.length}</span>
+        <span class="badge t-${s.t}">${E.TENSE[s.t].name}</span> <b>${esc(s.title)}</b>
+        <span class="pbar" title="${pr.solid} of ${pr.n} forms solid"><i style="width:${Math.round(100 * pr.frac)}%"></i></span>
+        <span class="small muted">${pr.solid}/${pr.n} solid${pr.done ? ' ✓' : ''}</span></div>
+      <div class="small rb-tip">${esc(s.tip)}${like.length ? ` <span class="muted">Same pattern: ${like.map(esc).join(', ')}…</span>` : ''}</div>`;
+  }
+
   // ---------- selection ----------
   function poolVerbs() {
+    if (S.mode === 'roadmap') return stepOf(S.step).verbs.map(E.verb);
     if (S.mode === 'list') return S.list.map(E.verb).filter(Boolean).sort((a, b) => a.r - b.r);
     const lv = new Set(S.levels), cats = new Set(S.cats);
     return VERBS.filter((v) => lv.has(v.l) && cats.has(v.c) && (S.pron || !v.s));
   }
-  const tenseList = () => E.TENSES.map((t) => t.id).filter((t) => S.tenses.includes(t));
+  const tenseList = () => S.mode === 'roadmap' ? [stepOf(S.step).t] : E.TENSES.map((t) => t.id).filter((t) => S.tenses.includes(t));
 
   // ---------- settings UI ----------
   function renderSettings() {
     document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
     $('#by-level').hidden = S.mode !== 'level';
+    $('#by-roadmap').hidden = S.mode !== 'roadmap';
+    $('#tense-row').hidden = S.mode === 'roadmap';
+    $('#road-review').checked = !!S.review;
+    $('#road-list').innerHTML = RM.map((st, i) => {
+      const pr = stepProgress(st), on = st.id === S.step;
+      return `<li class="${on ? 'cur' : ''} ${pr.done ? 'done' : ''}"><button type="button" data-step="${st.id}">
+        <span class="n">${pr.done ? '✓' : i + 1}</span><span class="badge t-${st.t}">${E.TENSE[st.t].short}</span>
+        <span class="tt"><b>${esc(st.title)}</b> <span class="muted small">${st.verbs.map(esc).join(', ')}</span></span>
+        <span class="pbar"><i style="width:${Math.round(100 * pr.frac)}%"></i></span></button></li>`;
+    }).join('');
     $('#by-list').hidden = S.mode !== 'list';
     $('#list-count').textContent = `(${S.list.length})`;
     const cats = new Set(S.cats);
@@ -113,6 +191,8 @@
       : '<span class="muted small">Empty. Add verbs below.</span>';
     $('#tense-chips').innerHTML = E.TENSES.map((t) => `<button class="chip ${S.tenses.includes(t.id) ? 'on' : ''}" data-tense="${t.id}">${t.name}</button>`).join('');
     const n = poolVerbs().length;
+    renderBanner();
+    if (S.mode === 'roadmap') { const st = stepOf(S.step); $('#settings-summary').textContent = `· Roadmap step ${stepIdx(st) + 1} of ${RM.length}: ${st.title}`; return; }
     $('#settings-summary').textContent = `· ${n.toLocaleString()} verb${n === 1 ? '' : 's'} × ${S.tenses.length} tense${S.tenses.length === 1 ? '' : 's'}`;
   }
   function settingsChanged() {
@@ -125,6 +205,7 @@
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.mode) S.mode = d.mode;
+    else if (d.step) selectStep(d.step);
     else if (d.level) { const n = toggle(S.levels, +d.level); if (n.length) S.levels = n; }
     else if (d.cat) { const n = toggle(S.cats, d.cat); if (n.length) S.cats = n; }
     else if (d.pron) S.pron = !S.pron;
@@ -143,6 +224,7 @@
     settingsChanged();
     return true;
   }
+  $('#road-review').addEventListener('change', (e) => { S.review = e.target.checked; saveS(); });
   $('#list-add').addEventListener('change', (e) => { if (addToList(e.target.value.trim())) e.target.value = ''; });
   $('#list-add').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); if (addToList(e.target.value.trim())) e.target.value = ''; }
@@ -301,6 +383,10 @@
   function pickItem() {
     const verbs = poolVerbs(), tenses = tenseList();
     if (!verbs.length) return null;
+    if (S.mode === 'roadmap' && S.review && Math.random() < 0.15) {
+      const r = reviewItem();
+      if (r) { recent.push(r.k); if (recent.length > 8) recent.shift(); return r; }
+    }
     const inPool = new Set(verbs.map((v) => v.i)), tset = new Set(tenses);
     const seen = [], w = [];
     let weak = 0;
@@ -347,6 +433,8 @@
     const inp = $('#d-input');
     setMeta('d', cur.v, cur.t);
     $('#d-pron').textContent = E.pronoun(cur.v, cur.t, cur.p);
+    const st = stepOf(S.step);
+    $('#d-review').hidden = !(S.mode === 'roadmap' && !(st.t === cur.t && st.verbs.includes(cur.v.i)));
     inp.value = value; inp.className = 'answer'; inp.readOnly = false;
     $('#d-feedback').innerHTML = '';
     $('#d-check').innerHTML = 'Vérifier <kbd>↵</kbd>'; $('#d-giveup').hidden = false; $('#d-skip').hidden = false; $('#d-listen').hidden = true;
@@ -375,7 +463,7 @@
     cur = e.item; answered = false;
     $('#d-prev').innerHTML = '';
     renderQuestion(e.value);
-    updUndo();
+    updUndo(); renderBanner();
   }
 
   // The other forms of the tense on one line; the asked person in bold, each form clickable to hear it.
@@ -400,6 +488,7 @@
     const before = { ...sess };
     const r = record(cur.k, ok);
     pushUndo('drill', { item: cur, value: inp.value, recs: [r], sess: before });
+    checkStep();
     sess.n++; if (ok) { sess.c++; sess.streak++; } else sess.streak = 0;
     updScore();
     inp.className = 'answer ' + (ok ? 'ok' : 'bad'); inp.readOnly = true;
@@ -495,7 +584,7 @@
     inputs.forEach((i) => { i.value = e.values[i.dataset.p] ?? ''; });
     const target = inputs.find((i) => e.wrong?.includes(+i.dataset.p)) || inputs.find((i) => !i.value) || inputs[inputs.length - 1];
     target?.focus(); target?.setSelectionRange(target.value.length, target.value.length);
-    updUndo();
+    updUndo(); renderBanner();
   }
   function checkTableau() {
     if (!tab) return;
@@ -512,6 +601,7 @@
       $(`[data-fix="${p}"]`).textContent = g === 'ok' ? '' : (g === 'accent' && !S.strict ? '≈ ' : '→ ') + c.disp;
     });
     pushUndo('table', entry);
+    checkStep();
     const n = inputs.length;
     $('#t-feedback').innerHTML = `<span class="verdict ${right === n ? 'ok' : right >= n * 0.66 ? 'warn' : 'bad'}">${right}/${n} correct</span>
       ${right < n ? explain(tab.v, tab.t) : ''}${dictLinks(tab.v)}`;
@@ -602,11 +692,26 @@
     if (!P.days[dayStr(d)]) d.setDate(d.getDate() - 1);
     while (P.days[dayStr(d)]) { streak++; d.setDate(d.getDate() - 1); }
     const stat = (n, l) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`;
+    // accuracy over the last 7 days vs the 7 before
+    const week = (off) => { let n = 0, c = 0; const d = new Date(); d.setDate(d.getDate() - off);
+      for (let i = 0; i < 7; i++) { const x = P.days[dayStr(d)]; if (x) { n += x.n; c += x.c; } d.setDate(d.getDate() - 1); } return n ? c / n : null; };
+    const a7 = week(0), p7 = week(7);
+    const delta = a7 !== null && p7 !== null ? Math.round(100 * (a7 - p7)) : null;
+    const doneSteps = RM.filter((st) => stepProgress(st).done).length;
     $('#stats').innerHTML = stat(mastered.toLocaleString(), 'forms mastered')
+      + stat(`${doneSteps}<small>/${RM.length}</small>`, 'roadmap steps done')
+      + stat(a7 !== null ? Math.round(100 * a7) + '%' : '–', 'accuracy, last 7 days' + (delta !== null ? ` <em class="${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} pts vs the week before</em>` : ''))
       + stat(verbsSeen.size.toLocaleString(), `verbs practised (of ${VERBS.length.toLocaleString()})`)
-      + stat(c + w ? Math.round(100 * c / (c + w)) + '%' : '–', `accuracy (${(c + w).toLocaleString()} answers)`)
       + stat(P.days[dayStr()]?.n || 0, 'answers today')
       + stat(streak, streak === 1 ? 'day streak' : 'days streak');
+
+    // roadmap strip: one cell per step, filled by how solid it is
+    const curStep = stepOf(S.step);
+    $('#road-summary').innerHTML = doneSteps === RM.length ? 'All steps done. Well done!'
+      : `${doneSteps} of ${RM.length} steps done. Now on step ${stepIdx(curStep) + 1}: <b>${esc(curStep.title)}</b> (${E.TENSE[curStep.t].name}). Click a step to practise it.`;
+    $('#road-strip').innerHTML = RM.map((st, i) => { const pr = stepProgress(st);
+      return `<button class="rs ${st.id === curStep.id ? 'cur' : ''}" data-rstep="${st.id}" title="${i + 1}. ${esc(st.title)} (${E.TENSE[st.t].name}): ${pr.solid}/${pr.n} solid"
+        style="background:${pr.frac ? heat(pr.frac) : 'var(--surface2)'};color:${pr.frac > .55 ? '#fff' : 'inherit'}">${pr.done ? '✓' : i + 1}</button>`; }).join('');
 
     // level × tense: mastered forms out of all forms
     const tot = {}, mas = {}, seenF = {};
@@ -643,12 +748,7 @@
     $('#heat-more').hidden = vs.length <= 25 || heatAll;
     $('#heat-more').textContent = `Show all ${vs.length} verbs`;
 
-    const days = []; const dd = new Date(); dd.setDate(dd.getDate() - 13);
-    for (let i = 0; i < 14; i++) { days.push(dayStr(dd)); dd.setDate(dd.getDate() + 1); }
-    const max = Math.max(1, ...days.map((k) => P.days[k]?.n || 0));
-    $('#days').innerHTML = days.map((k) => { const x = P.days[k] || { n: 0, c: 0 };
-      return `<div class="bar" title="${k}: ${x.n} answers, ${x.c} correct"><i style="height:${100 * x.n / max}%"></i></div>`; }).join('');
-    $('#days-axis').innerHTML = `<span>${days[0].slice(5)}</span><span>today</span>`;
+    renderTrend();
 
     const weak = entries.filter(([k, i]) => i.w > 0 && E.verb(k.split('|')[0]))
       .sort((a, b) => (b[1].w ** 2 / (b[1].c + b[1].w)) - (a[1].w ** 2 / (a[1].c + a[1].w))).slice(0, 10);
@@ -657,8 +757,9 @@
       : '<li class="muted" style="list-style:none;margin-left:-1.2rem">No misses yet.</li>';
   }
   $('#view-progress').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-v],[data-glevel],[data-goref]'); if (!b) return;
+    const b = e.target.closest('[data-v],[data-glevel],[data-goref],[data-rstep]'); if (!b) return;
     e.preventDefault();
+    if (b.dataset.rstep) { S.mode = 'roadmap'; selectStep(b.dataset.rstep); saveS(); renderSettings(); show('drill'); nextQ(); return; }
     if (b.dataset.goref) { refVerb = b.dataset.goref; show('ref'); return; }
     if (b.dataset.glevel !== undefined) {
       S.mode = 'level'; S.levels = [+b.dataset.glevel]; S.tenses = [b.dataset.gtense]; saveS(); renderSettings(); show('drill'); nextQ(); return;
@@ -709,6 +810,83 @@
   });
   $('#voice-test').addEventListener('click', () => speak('Bonjour ! Je vais apprendre le français.'));
 
+  // ---------- over time: accuracy, answers and mastered forms per day (three aligned panels, one shared x-axis) ----------
+  let trendDays = 30;
+  function trendData(nDays) {
+    const out = [], d = new Date(); d.setDate(d.getDate() - nDays + 1);
+    // mastered count carries forward from the last day that recorded one
+    let lastM = null;
+    const before = Object.keys(P.days).filter((k) => k < dayStr(d)).sort();
+    for (const k of before) if (P.days[k].m !== undefined) lastM = P.days[k].m;
+    for (let i = 0; i < nDays; i++) {
+      const k = dayStr(d), x = P.days[k];
+      if (x?.m !== undefined) lastM = x.m;
+      out.push({ k, date: new Date(d), n: x?.n || 0, c: x?.c || 0, acc: x?.n ? x.c / x.n : null, m: lastM });
+      d.setDate(d.getDate() + 1);
+    }
+    if (out.length && out[out.length - 1].k === dayStr()) out[out.length - 1].m = countMastered();
+    return out;
+  }
+  function renderTrend() {
+    document.querySelectorAll('#trend-range button').forEach((b) => b.classList.toggle('on', +b.dataset.range === trendDays));
+    const el = $('#trend'), data = trendData(trendDays);
+    if (!data.some((x) => x.n)) { el.innerHTML = '<p class="muted">Practise a little and your daily accuracy will show up here.</p>'; return; }
+    const W = Math.max(300, el.clientWidth || 600), L = 40, R = 10, bw = (W - L - R) / data.length;
+    const X = (i) => L + bw * (i + 0.5);
+    const panels = [
+      { id: 'acc', h: 120, title: 'Accuracy', max: 1, fmt: (v) => Math.round(v * 100) + '%', ticks: [0, 0.5, 1] },
+      { id: 'n', h: 70, title: 'Answers', max: Math.max(10, ...data.map((x) => x.n)) },
+      { id: 'm', h: 90, title: 'Forms mastered', max: Math.max(10, ...data.map((x) => x.m || 0)) },
+    ];
+    for (const p of panels) if (!p.ticks) { p.ticks = [0, p.max]; p.fmt = (v) => Math.round(v).toLocaleString(); }
+    let y0 = 0, svg = '';
+    const GAP = 36;
+    for (const p of panels) {
+      p.top = y0 + 18; p.bottom = p.top + p.h; y0 = p.bottom + GAP - 18;
+      const Y = (v) => p.bottom - (v / p.max) * p.h;
+      svg += `<text x="${L}" y="${p.top - 6}" class="tr-title">${p.title}</text>`;
+      for (const t of p.ticks) svg += `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" class="tr-grid"/><text x="${L - 6}" y="${Y(t) + 4}" class="tr-tick" text-anchor="end">${p.fmt(t)}</text>`;
+      if (p.id === 'acc') {
+        const pts = data.map((x, i) => x.acc === null ? null : [X(i), Y(x.acc)]).filter(Boolean);
+        if (pts.length > 1) svg += `<polyline points="${pts.map((q) => q.join(',')).join(' ')}" class="tr-line"/>`;
+        svg += pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" class="tr-dot"/>`).join('');
+      } else if (p.id === 'n') {
+        const w = Math.max(2, Math.min(18, bw - 2));
+        svg += data.map((x, i) => x.n ? `<path d="${barPath(X(i) - w / 2, Y(x.n), w, p.bottom - Y(x.n))}" class="tr-bar"/>` : '').join('');
+      } else {
+        const pts = data.map((x, i) => x.m === null ? null : [X(i), Y(x.m)]).filter(Boolean);
+        if (pts.length > 1) svg += `<polyline points="${pts.map((q) => q.join(',')).join(' ')}" class="tr-line good"/>`;
+        else if (pts.length) svg += `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="4" class="tr-dot good"/>`;
+      }
+    }
+    const H = panels[panels.length - 1].bottom + 22;
+    // x labels: first, middle, today
+    const fmtD = (dt) => dt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    for (const i of [0, Math.floor(data.length / 2)]) svg += `<text x="${X(i)}" y="${H - 6}" class="tr-tick" text-anchor="middle">${fmtD(data[i].date)}</text>`;
+    svg += `<text x="${X(data.length - 1)}" y="${H - 6}" class="tr-tick" text-anchor="end">today</text>`;
+    svg += `<line id="tr-cross" class="tr-cross" y1="${panels[0].top}" y2="${panels[panels.length - 1].bottom}" visibility="hidden"/>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Accuracy, answers and forms mastered per day">${svg}</svg><div class="tr-tip" hidden></div>`;
+    const s = el.querySelector('svg'), tip = el.querySelector('.tr-tip'), cross = el.querySelector('#tr-cross');
+    s.addEventListener('mousemove', (e) => {
+      const r = s.getBoundingClientRect(), i = Math.max(0, Math.min(data.length - 1, Math.floor((e.clientX - r.left - L) / bw)));
+      const x = data[i];
+      cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
+      tip.innerHTML = `<b>${x.date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</b><br>`
+        + (x.n ? `${Math.round(100 * x.acc)}% right · ${x.c} of ${x.n} answers` : 'no practice') + (x.m !== null ? `<br>${x.m.toLocaleString()} forms mastered` : '');
+      tip.hidden = false;
+      const left = X(i) + 12 + 170 > W ? X(i) - 182 : X(i) + 12;
+      tip.style.left = left + 'px'; tip.style.top = (e.clientY - r.top - 20) + 'px';
+    });
+    s.addEventListener('mouseleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
+  }
+  // A bar with 4px rounded top corners, square at the baseline.
+  function barPath(x, y, w, h) {
+    const r = Math.min(4, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+  $('#trend-range').addEventListener('click', (e) => { const b = e.target.closest('[data-range]'); if (!b) return; trendDays = +b.dataset.range; renderTrend(); });
+  window.addEventListener('resize', () => { if (current === 'progress') renderTrend(); });
+
   // ---------- navigation ----------
   let current = null;
   function show(view) {
@@ -717,6 +895,7 @@
     document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
     document.querySelectorAll('.view').forEach((s) => s.classList.toggle('active', s.id === 'view-' + view));
     $('#settings').classList.toggle('hidden', !(view === 'drill' || view === 'table'));
+    renderBanner();
     if (view === 'drill') (answered || !cur ? nextQ() : $('#d-input').focus());
     if (view === 'table' && !tab) newTableau();
     if (view === 'ref') { renderRef(); renderBrowse(); }
@@ -726,6 +905,7 @@
   }
   document.querySelector('.tabs').addEventListener('click', (e) => { const v = e.target.dataset.view; if (v) show(v); });
 
+  selectStep(S.step);
   renderSettings();
   if (!localStorage.getItem(LS_S)) $('#settings').open = true;
   const initial = location.hash.slice(1);

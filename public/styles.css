@@ -105,11 +105,6 @@ h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; }
 
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
 @media (max-width: 640px) { .two { grid-template-columns: 1fr; } .prompt { font-size: 1.4rem; } .answer { font-size: 1.3rem; } .heatmap { grid-template-columns: 5.5rem repeat(8, minmax(0, 1fr)); font-size: .68rem; gap: 2px; } .heatmap .lvl-badge, .heatmap .long { display: none; } .heatmap .abbr { display: inline !important; } .heatmap .h { padding: .3rem 0; font-size: .6rem; } }
-.days { display: flex; align-items: flex-end; gap: 4px; height: 110px; border-bottom: 1px solid var(--line); }
-.days .bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; position: relative; }
-.days .bar i { display: block; background: var(--blue); border-radius: 4px 4px 0 0; min-height: 0; }
-.days .bar i.c { background: var(--good); }
-.days-axis { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-top: .2rem; }
 .weak { padding-left: 1.2rem; margin: 0; font-family: Georgia, serif; }
 .weak li { padding: .15rem 0; }
 .weak small { font-family: system-ui, sans-serif; color: var(--muted); }
@@ -195,3 +190,52 @@ table.shortcuts td { padding: .4rem .8rem .4rem 0; border-bottom: 1px solid var(
 table.shortcuts kbd { margin: 0; font-size: .75rem; }
 .tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 @media (max-width: 640px) { .top { padding: .6rem .7rem; } .tabs { width: 100%; justify-content: space-between; } .tabs button { padding: .4rem .55rem; font-size: .88rem; } }
+
+/* roadmap */
+.road { list-style: none; padding: 0; margin: .4rem 0 .6rem; display: grid; gap: 2px; max-height: 22rem; overflow: auto; }
+.road button { width: 100%; display: grid; grid-template-columns: 1.6rem 6.2rem 1fr 5rem; gap: .5rem; align-items: center; text-align: left;
+  border: 0; background: none; padding: .35rem .4rem; border-radius: 8px; cursor: pointer; }
+.road button:hover { background: var(--surface2); }
+.road li.cur button { background: color-mix(in oklab, var(--blue) 14%, transparent); }
+.road .n { font-weight: 700; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.road li.done .n { color: var(--good); }
+.road .badge { font-size: .72rem; text-align: center; padding: .2rem .4rem; white-space: nowrap; }
+.road .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbar { display: inline-block; height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; vertical-align: middle; min-width: 4rem; }
+.pbar i { display: block; height: 100%; background: var(--good); border-radius: 3px; }
+.road-banner { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem 1rem; margin-bottom: .8rem; }
+.rb-top { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.rb-top .pbar { width: 7rem; }
+.rb-tip { margin-top: .35rem; line-height: 1.45; }
+.toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 20; max-width: min(36rem, 92vw);
+  background: var(--ink); color: var(--bg); padding: .7rem 1.1rem; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: .95rem; }
+.road-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.1rem, 1fr)); gap: 3px; }
+.road-strip .rs { border: 0; border-radius: 6px; height: 2.1rem; cursor: pointer; font-size: .8rem; font-weight: 600; }
+.road-strip .rs.cur { outline: 2px solid var(--blue); outline-offset: 1px; }
+.stat b small { font-size: .9rem; color: var(--muted); font-weight: 500; }
+.stat em { display: block; font-style: normal; font-size: .78rem; margin-top: .15rem; }
+.stat em.up { color: var(--good); } .stat em.down { color: var(--red); }
+
+/* over-time charts */
+.trend-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.trend-head p { margin: 0; }
+.seg.small { margin-top: 0; font-size: .82rem; }
+.trend { position: relative; margin-top: .4rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .4rem .2rem 0; overflow: hidden; }
+.trend svg { display: block; }
+.tr-title { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.tr-tick { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.tr-grid { stroke: var(--line); stroke-width: 1; }
+.tr-line { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tr-line.good { stroke: var(--good); }
+.tr-dot { fill: var(--blue); stroke: var(--surface); stroke-width: 2; } .tr-dot.good { fill: var(--good); }
+.tr-bar { fill: color-mix(in oklab, var(--blue) 45%, var(--surface2)); }
+.tr-cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.tr-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: .4rem .6rem; font-size: .82rem; box-shadow: 0 4px 14px rgba(0,0,0,.12); width: 170px; line-height: 1.4; }
+@media (max-width: 600px) {
+  .road button { grid-template-columns: 1.3rem 4.6rem 1fr 2.5rem; gap: .4rem; }
+  .road .tt { white-space: normal; line-height: 1.25; } .road .tt .muted { display: none; }
+  .pbar { min-width: 2.5rem; }
+}
+.review-tag { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--warn);
+  border: 1px solid currentColor; border-radius: 999px; padding: .1rem .45rem; }
