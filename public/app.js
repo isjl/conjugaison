@@ -57,10 +57,17 @@
     if (!n) return 'empty';
     const cands = [n];
     if (subj.test(n)) cands.push(n.replace(subj, ''));
-    if (cands.some((c) => forms.includes(c))) return 'ok';
+    // The app's own agreement shorthand, arrivé(e)s, counts when every spelling it stands for is right.
+    const all = (c, fs) => expand(c).every((x) => fs.includes(x));
+    if (cands.some((c) => all(c, forms))) return 'ok';
     const sf = forms.map(strip);
-    if (cands.some((c) => sf.includes(strip(c)))) return 'accent';
+    if (cands.some((c) => all(strip(c), sf))) return 'accent';
     return 'no';
+  }
+  function expand(s) {
+    const m = s.match(/\(([^()]*)\)/);
+    if (!m) return [s];
+    return [...expand(s.replace(m[0], '')), ...expand(s.replace(m[0], m[1]))];
   }
 
   // ---------- progress ----------
