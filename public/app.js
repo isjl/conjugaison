@@ -20,7 +20,7 @@
   let P = load(LS_P, {}); P.items ||= {}; P.days ||= {};
   const S = Object.assign({
     mode: 'roadmap', step: Roadmap.STEPS[0].id, review: true, levels: [0], cats: Object.keys(E.CATS), pron: true,
-    list: [...KEY13], tenses: E.TENSES.map((t) => t.id), strict: true,
+    list: [...KEY13], tenses: E.TENSES.filter((t) => !t.lit).map((t) => t.id), strict: true,
     revealOnEmpty: true, autoAccept: true, accentPicker: true, accentButtons: false, showTip: true, showTable: true, nextDelay: 0,
     autoSpeak: true, voice: '', rate: 0.9,
   }, load(LS_S, {}));
@@ -35,6 +35,11 @@
   S.li = Math.min(Math.max(0, S.li | 0), S.lists.length - 1);
   const myList = () => S.lists[S.li];
   if ((S.rev || 0) < 3) { S.nextDelay = 0; S.rev = 3; }   // 2026-12: the default delay became 0 s
+  if (S.rev < 4) {                                       // 2026-12: four more everyday tenses; add them if all the old ones were on
+    if (['present', 'pc', 'imp', 'pqp', 'fp', 'fs', 'subj', 'imper'].every((t) => S.tenses.includes(t))) S.tenses = [...new Set([...S.tenses, 'fa', 'cond', 'condp', 'subjp'])];
+    S.rev = 4;
+    localStorage.setItem(LS_S, JSON.stringify(S));
+  }
   const saveP = () => localStorage.setItem(LS_P, JSON.stringify(P));
   const saveS = () => localStorage.setItem(LS_S, JSON.stringify(S));
 
@@ -99,7 +104,14 @@
   const RM = Roadmap.STEPS, SOLID = Roadmap.SOLID;
   const stepOf = (id) => RM.find((s) => s.id === id) || RM[0];
   const stepIdx = (s) => RM.indexOf(s);
-  const stepKeys = (s) => s.verbs.flatMap((vi) => E.persons(E.verb(vi), s.t).map((p) => key(vi, s.t, p)));
+  const stepPersons = (s, v) => E.persons(v, s.t).filter((p) => !s.persons || s.persons.includes(p));
+  const stepKeys = (s) => s.verbs.flatMap((vi) => stepPersons(s, E.verb(vi)).map((p) => key(vi, s.t, p)));
+  // Persons to drill: all of them, except in a roadmap step limited to some (literary tenses: il, ils).
+  function drillPersons(v, t) {
+    if (S.mode !== 'roadmap') return E.persons(v, t);
+    const s = stepOf(S.step);
+    return s.t === t ? stepPersons(s, v) : E.persons(v, t);
+  }
   function stepProgress(s) {
     const ks = stepKeys(s); let pts = 0, solid = 0;
     for (const k of ks) { const b = P.items[k]?.b || 0; pts += Math.min(b, SOLID); if (b >= SOLID) solid++; }
@@ -198,7 +210,8 @@
     $('#list-chips').innerHTML = myList().verbs.length
       ? myList().verbs.map((i) => `<span class="chip on removable">${esc(i)}<button data-remove="${esc(i)}" aria-label="Remove ${esc(i)}">×</button></span>`).join('')
       : '<span class="muted small">Empty. Add verbs below.</span>';
-    $('#tense-chips').innerHTML = E.TENSES.map((t) => `<button class="chip ${S.tenses.includes(t.id) ? 'on' : ''}" data-tense="${t.id}">${t.name}</button>`).join('');
+    $('#tense-chips').innerHTML = E.TENSES.map((t, i) => (t.lit && !E.TENSES[i - 1].lit ? '<span class="chip-sep">Literary, for reading:</span>' : '')
+      + `<button class="chip ${S.tenses.includes(t.id) ? 'on' : ''}" data-tense="${t.id}">${t.name}</button>`).join('');
     const n = poolVerbs().length;
     renderBanner();
     if (S.mode === 'roadmap') { const st = stepOf(S.step); $('#settings-summary').textContent = `· Roadmap step ${stepIdx(st) + 1} of ${RM.length}: ${st.title}`; return; }
@@ -447,7 +460,7 @@
   const spoken = (v, t, p) => { const c = E.conj(v, t, p); return c ? E.full(v, t, p, c.acc[0]) : ''; };
   function listen() {
     if (current === 'drill' && cur && answered) speak(spoken(cur.v, cur.t, cur.p));
-    else if (current === 'table' && tab && tabChecked) speak(E.persons(tab.v, tab.t).map((p) => spoken(tab.v, tab.t, p)));
+    else if (current === 'table' && tab && tabChecked) speak(drillPersons(tab.v, tab.t).map((p) => spoken(tab.v, tab.t, p)));
   }
 
   // ---------- shared bits: tables, dictionary links ----------
@@ -500,7 +513,7 @@
     const cands = [];
     for (const v of verbs) {
       const opts = [];
-      for (const t of tenses) for (const p of E.persons(v, t)) {
+      for (const t of tenses) for (const p of drillPersons(v, t)) {
         const k = key(v.i, t, p);
         if (!P.items[k] && !recent.includes(k)) opts.push({ v, t, p, k });
       }
@@ -522,7 +535,7 @@
     for (const [k, it] of Object.entries(P.items)) {
       const [vi, t, p] = k.split('|');
       if (!inPool.has(vi) || !tset.has(t) || recent.includes(k)) continue;
-      if (!E.persons(E.verb(vi), t).includes(+p)) continue;
+      if (!drillPersons(E.verb(vi), t).includes(+p)) continue;
       seen.push({ v: E.verb(vi), t, p: +p, k }); w.push((MAX_BOX + 1 - it.b) ** 2);
       if (it.b < 3) weak++;
     }
@@ -669,7 +682,7 @@
       if (inPool.has(vi) && tset.has(t)) cells.add(vi + '|' + t);
     }
     if (tab) cells.delete(tab.v.i + '|' + tab.t);
-    const seen = [...cells].map((c) => c.split('|')).filter(([vi, t]) => E.persons(E.verb(vi), t).length);
+    const seen = [...cells].map((c) => c.split('|')).filter(([vi, t]) => drillPersons(E.verb(vi), t).length);
     if (seen.length && Math.random() < 0.5) {
       const w = seen.map(([vi, t]) => (1.1 - cellMastery(vi, t)) ** 2);
       const [vi, t] = weightedPick(seen, w);
@@ -677,19 +690,19 @@
     }
     const fresh = [];
     for (const v of verbs) {
-      const ts = tenses.filter((t) => E.persons(v, t).length && cellMastery(v.i, t) === null && !(tab && tab.v === v && tab.t === t));
+      const ts = tenses.filter((t) => drillPersons(v, t).length && cellMastery(v.i, t) === null && !(tab && tab.v === v && tab.t === t));
       if (ts.length) fresh.push({ v, t: rand(ts) });
       if (fresh.length >= 4) break;
     }
     if (fresh.length) return rand(fresh);
-    const all = verbs.flatMap((v) => tenses.filter((t) => E.persons(v, t).length).map((t) => ({ v, t })));
+    const all = verbs.flatMap((v) => tenses.filter((t) => drillPersons(v, t).length).map((t) => ({ v, t })));
     return all.length ? rand(all) : null;
   }
   function renderTableau() {
     tabChecked = false;
     if (!tab) { $('#t-form').innerHTML = ''; $('#t-feedback').textContent = 'Nothing to practise: pick at least one verb in the settings above.'; return; }
     setMeta('t', tab.v, tab.t);
-    $('#t-form').innerHTML = E.persons(tab.v, tab.t).map((p) => `
+    $('#t-form').innerHTML = drillPersons(tab.v, tab.t).map((p) => `
       <span>${esc(E.pronoun(tab.v, tab.t, p))}</span>
       <input class="answer" data-p="${p}" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="${esc(E.pronoun(tab.v, tab.t, p))}">
       <span class="fix" data-fix="${p}"></span>`).join('') + '<button type="submit" hidden></button>';
@@ -859,6 +872,7 @@
       }
     });
     $('#level-grid').innerHTML = g;
+    $('#tense-key').innerHTML = E.TENSES.map((t) => `<b>${t.abbr}</b> ${t.name.toLowerCase()}`).join(' · ') + ' (the last four are literary).';
 
     // practised verbs
     const vs = [...verbsSeen.entries()].sort((a, b) => b[1] - a[1]).map(([vi]) => vi);

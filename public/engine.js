@@ -24,10 +24,26 @@
       rule: 'aller in the présent + infinitive. With se-verbs the pronoun goes before the infinitive: je vais me lever.' },
     { id: 'fs', abbr: 'FS', short: 'F. simple', name: 'Futur simple', en: 'future (will)',
       rule: 'Infinitive (drop the final -e of -re verbs) + -ai, -as, -a, -ons, -ez, -ont. Many irregular verbs have a special stem (ser-, aur-, ir-, fer-, pourr-, viendr-...).' },
+    { id: 'fa', abbr: 'FA', short: 'F. antérieur', name: 'Futur antérieur', en: 'future perfect (will have done)',
+      rule: 'Auxiliary in the futur simple + past participle: j\'aurai fini, je serai parti(e). For an action completed before another future one, often after quand, dès que, lorsque.' },
+    { id: 'cond', abbr: 'CND', short: 'Conditionnel', name: 'Conditionnel présent', en: 'conditional (would)',
+      rule: 'Stem of the futur simple + the endings of the imparfait: -ais, -ais, -ait, -ions, -iez, -aient: je parlerais, je serais, je voudrais. Polite requests, wishes, and si + imparfait: si j\'avais le temps, je viendrais.' },
+    { id: 'condp', abbr: 'CNP', short: 'Cond. passé', name: 'Conditionnel passé', en: 'past conditional (would have done)',
+      rule: 'Auxiliary in the conditionnel présent + past participle: j\'aurais dû, elle serait venue. Regrets, and si + plus-que-parfait: si j\'avais su, je serais venu(e).' },
     { id: 'subj', abbr: 'SUB', short: 'Subjonctif', name: 'Subjonctif présent', en: 'subjunctive (que...)',
       rule: 'Stem of the ils-form of the présent (ils finissent → finiss-) + -e, -es, -e, -ions, -iez, -ent. nous/vous usually match the imparfait. Irregular: être, avoir, aller, faire, pouvoir, savoir, vouloir, valoir, falloir.' },
+    { id: 'subjp', abbr: 'SBP', short: 'Subj. passé', name: 'Subjonctif passé', en: 'past subjunctive (que … ait fait)',
+      rule: 'Auxiliary in the subjonctif présent + past participle: que j\'aie fini, qu\'il soit parti. After the same triggers as the subjonctif présent, for an action already completed: je suis content que tu sois venu(e).' },
     { id: 'imper', abbr: 'IMPÉ', short: 'Impératif', name: 'Impératif', en: 'imperative (commands)',
       rule: 'tu, nous and vous forms of the présent without the pronoun. -er verbs (and aller) drop the -s of the tu form: parle !, va !. Irregular: sois, aie, sache, veuille. se-verbs: lève-toi, levons-nous, levez-vous.' },
+    { id: 'ps', abbr: 'PS', short: 'Passé simple', name: 'Passé simple', en: 'literary past', lit: true,
+      rule: 'The past of written narrative (novels, history, press). -er: -ai, -as, -a, -âmes, -âtes, -èrent; most -ir/-re: -is, -is, -it, -îmes, -îtes, -irent; many irregulars in -us: je fus, j\'eus, je pus, je sus. Mostly met in the il and ils forms.' },
+    { id: 'pa', abbr: 'PA', short: 'P. antérieur', name: 'Passé antérieur', en: 'literary past perfect', lit: true,
+      rule: 'Auxiliary in the passé simple + past participle: il eut fini, elle fut partie. Literary, usually after quand, dès que, après que in a passé simple story.' },
+    { id: 'subji', abbr: 'SBI', short: 'Subj. imparfait', name: 'Subjonctif imparfait', en: 'literary imperfect subjunctive', lit: true,
+      rule: 'From the passé simple: tu-form + -se, -ses, ^t, -sions, -siez, -sent: tu parlas → que je parlasse, qu\'il parlât; tu fus → qu\'il fût. Literary; today mostly the il form (qu\'il fût, qu\'il eût).' },
+    { id: 'pqps', abbr: 'PQS', short: 'P.-q.-p. subj.', name: 'Plus-que-parfait du subjonctif', en: 'literary pluperfect subjunctive', lit: true,
+      rule: 'Auxiliary in the subjonctif imparfait + past participle: qu\'il eût fini, qu\'elle fût partie. Literary; also stands in for the conditionnel passé: il eût fallu (= il aurait fallu).' },
   ];
   const TENSE = Object.fromEntries(TENSES.map((t) => [t.id, t]));
 
@@ -54,6 +70,9 @@
     return (tpl[key][idx] || []).map((end) => radical + end);
   }
   const AUX = { a: { i: 'avoir', t: ':avoir' }, e: { i: 'être', t: ':être' } };
+  // compound tense → tense of its auxiliary
+  const COMPOUND = { pc: 'present', pqp: 'imp', fa: 'fs', condp: 'cond', subjp: 'subj', pa: 'ps', pqps: 'subji' };
+  const SUBJUNCTIVE = new Set(['subj', 'subjp', 'subji', 'pqps']);
 
   function participles(v) {
     // [m.sg, m.pl, f.sg, f.pl] — first variant of each
@@ -88,7 +107,7 @@
     if (PCACHE.has(ck)) return PCACHE.get(ck);
     let ps = t === 'imper' ? (v.x ? [] : IMPER_P) : v.x ? [2] : [0, 1, 2, 3, 4, 5];
     // compound tenses and the futur proche only for persons the présent has
-    if (t === 'pc' || t === 'pqp' || t === 'fp') ps = ps.filter((p) => raw(v, 'present', p));
+    if (t === 'fp' || COMPOUND[t]) ps = ps.filter((p) => raw(v, 'present', p));
     ps = ps.filter((p) => raw(v, t, p));
     PCACHE.set(ck, ps);
     return ps;
@@ -118,10 +137,9 @@
     switch (t) {
       case 'present': forms = simple(v, 'present', p); break;
       case 'imp': forms = simple(v, 'imp', p); break;
-      case 'fs': forms = simple(v, 'fs', p); break;
-      case 'subj': forms = simple(v, 'subj', p); break;
-      case 'pc': return participles(v)[0] ? compound(v, p, 'present') : null;
-      case 'pqp': return participles(v)[0] ? compound(v, p, 'imp') : null;
+      case 'fs': case 'subj': case 'cond': case 'ps': case 'subji': forms = simple(v, t, p); break;
+      case 'pc': case 'pqp': case 'fa': case 'condp': case 'subjp': case 'pa': case 'pqps':
+        return participles(v)[0] ? compound(v, p, COMPOUND[t]) : null;
       case 'fp': {
         const aller = simple({ i: 'aller', t: ':aller' }, 'present', p)[0];
         const f = aller + ' ' + reflexive(v, p, baseInf(v));
@@ -144,7 +162,7 @@
   function pronoun(v, t, p) {
     if (t === 'imper') return '(' + PERSONS[p] + ')';
     const s = v.x ? 'il' : PERSONS[p];
-    return t === 'subj' ? (/^[ie]/.test(s) ? "qu'" + s : 'que ' + s) : s;
+    return SUBJUNCTIVE.has(t) ? (/^[ie]/.test(s) ? "qu'" + s : 'que ' + s) : s;
   }
 
   // Full sentence form, with elision: j'ai, que j'aime, qu'il/elle...
@@ -157,7 +175,7 @@
     return pr + ' ' + form;
   }
 
-  const api = { PERSONS, LEVELS, CATS, TENSES, TENSE, init, verb, conj, persons, pronoun, full, baseInf, modelOf, participles,
+  const api = { PERSONS, LEVELS, CATS, TENSES, TENSE, COMPOUND, init, verb, conj, persons, pronoun, full, baseInf, modelOf, participles,
     get data() { return DATA; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(this);

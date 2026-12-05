@@ -7,7 +7,9 @@
 // - Tenses are interleaved, not done one after another: the futur proche and the passé composé
 //   only need aller / avoir / être in the présent plus a participle, so they come early and
 //   you can talk about tomorrow and yesterday within the first sessions. The subjonctif,
-//   which leans on everything else, comes last.
+//   which leans on everything else, comes after the other everyday tenses.
+// - Last, the literary tenses (passé simple, passé antérieur, subjonctif imparfait and
+//   plus-que-parfait): for reading, so only the il and ils forms are drilled (`persons`).
 // - A step is done when every form in it is "solid": answered right 3 times in a row.
 (function (root) {
   const STEPS = [
@@ -53,16 +55,36 @@
       tip: 'The last common families: conduire → construire, produire; craindre → rejoindre, éteindre; rire → sourire.' },
     { id: 'fs-irr2', t: 'fs', title: 'Futur simple: irregular stems II', verbs: ['venir', 'voir', 'envoyer', 'courir', 'mourir', 'recevoir', 'appeler', 'acheter'],
       tip: 'viendr-, verr-, enverr-, courr-, mourr-, recevr-; and the -er spelling changes carry over: j\'appellerai, j\'achèterai.' },
+    { id: 'cond-reg', t: 'cond', title: 'Conditionnel: would', verbs: ['aimer', 'parler', 'finir', 'prendre', 'dire'],
+      tip: 'The stem of the futur simple + the endings of the imparfait: je parlerais, je prendrais. Polite requests (j\'aimerais…) and si + imparfait: si j\'avais le temps, je finirais.' },
+    { id: 'cond-irr', t: 'cond', title: 'Conditionnel: irregular stems', verbs: ['être', 'avoir', 'aller', 'faire', 'pouvoir', 'vouloir', 'devoir', 'savoir'],
+      tip: 'Same irregular stems as the futur: serais, aurais, irais, ferais, pourrais, voudrais, devrais, saurais. Je voudrais and tu pourrais are among the most useful forms in French.' },
     { id: 'imper', t: 'imper', title: 'Impératif: giving instructions', verbs: ['parler', 'aller', 'finir', 'attendre', 'faire', 'être', 'avoir', 'savoir', 'se lever'],
       tip: 'tu, nous, vous forms of the présent without the pronoun; -er verbs and aller drop the -s: parle !, va !. Irregular: sois, aie, sache. se-verbs: lève-toi.' },
     { id: 'pqp', t: 'pqp', title: 'Plus-que-parfait: the past before the past', verbs: ['parler', 'faire', 'prendre', 'aller', 'venir', 'partir', 'se lever'],
       tip: 'Imparfait of avoir / être + participle: j\'avais fini, j\'étais parti(e). Same auxiliary rules as the passé composé.' },
+    { id: 'fa', t: 'fa', title: 'Futur antérieur: will have done', verbs: ['finir', 'faire', 'terminer', 'partir', 'arriver', 'se lever'],
+      tip: 'Auxiliary in the futur simple + participle: j\'aurai fini, je serai parti(e). For what will be done before another future event: quand tu auras fini, on partira.' },
+    { id: 'condp', t: 'condp', title: 'Conditionnel passé: would have done', verbs: ['devoir', 'pouvoir', 'aimer', 'faire', 'venir', 'aller', 'être'],
+      tip: 'Auxiliary in the conditionnel + participle: j\'aurais dû, tu aurais pu, elle serait venue. Regrets and si + plus-que-parfait: si j\'avais su, je serais venu(e).' },
     { id: 'subj-reg', t: 'subj', title: 'Subjonctif: regular', verbs: ['parler', 'finir', 'attendre', 'partir', 'dire', 'écrire'],
       tip: 'ils-form of the présent minus -ent, + -e, -es, -e, -ions, -iez, -ent: ils finissent → que je finisse.' },
     { id: 'subj-2', t: 'subj', title: 'Subjonctif: two stems', verbs: ['venir', 'prendre', 'boire', 'devoir', 'recevoir', 'voir', 'croire'],
       tip: 'Most forms come from ils (viennent → que je vienne), but nous and vous come from nous (venons → que nous venions).' },
     { id: 'subj-irr', t: 'subj', title: 'Subjonctif: irregular', verbs: ['être', 'avoir', 'aller', 'faire', 'pouvoir', 'savoir', 'vouloir'],
       tip: 'Learn these by heart: sois, aie, aille, fasse, puisse, sache, veuille.' },
+    { id: 'subjp', t: 'subjp', title: 'Subjonctif passé', verbs: ['finir', 'faire', 'avoir', 'être', 'partir', 'venir', 'comprendre'],
+      tip: 'Auxiliary in the subjonctif + participle: que j\'aie fini, qu\'il soit parti. For a completed action after a subjonctif trigger: je suis content que tu sois venu(e), bien qu\'il ait compris.' },
+    { id: 'ps-reg', t: 'ps', persons: [2, 5], title: 'Reading: passé simple, regular', verbs: ['parler', 'arriver', 'finir', 'répondre', 'entendre'],
+      tip: 'The past of novels and history books; you need to recognise it more than use it, so only the il and ils forms are drilled. -er: il parla, ils parlèrent; -ir/-re: il finit, ils répondirent.' },
+    { id: 'ps-irr', t: 'ps', persons: [2, 5], title: 'Reading: passé simple, irregular', verbs: ['être', 'avoir', 'faire', 'dire', 'prendre', 'mettre', 'voir', 'venir', 'pouvoir', 'savoir'],
+      tip: 'il fut, il eut, il fit, il dit, il prit, il mit, il vit, il vint, il put, il sut. The plural is regular from there: ils furent, ils eurent, ils firent…' },
+    { id: 'pa', t: 'pa', persons: [2, 5], title: 'Reading: passé antérieur', verbs: ['finir', 'partir', 'faire', 'sortir', 'dire'],
+      tip: 'Auxiliary in the passé simple + participle: quand il eut fini, il sortit; dès qu\'elle fut partie… Only in literary narrative.' },
+    { id: 'subji', t: 'subji', persons: [2, 5], title: 'Reading: subjonctif imparfait', verbs: ['être', 'avoir', 'faire', 'pouvoir', 'venir', 'aller', 'parler'],
+      tip: 'Literary; today mostly qu\'il fût, qu\'il eût, qu\'il fît, qu\'il pût, qu\'il vînt. Built from the passé simple: il fut → qu\'il fût, ils furent → qu\'ils fussent.' },
+    { id: 'pqps', t: 'pqps', persons: [2, 5], title: 'Reading: plus-que-parfait du subjonctif', verbs: ['avoir', 'être', 'falloir', 'faire', 'venir', 'pouvoir'],
+      tip: 'Auxiliary in the subjonctif imparfait + participle: qu\'il eût fini, qu\'elle fût venue. Also stands in for the conditionnel passé in formal writing: il eût fallu (= il aurait fallu), on eût dit.' },
   ];
   const SOLID = 3;
   const api = { STEPS, SOLID };

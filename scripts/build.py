@@ -36,6 +36,7 @@ def load_verbiste():
         ind = re.search(r'<indicative>(.*?)</indicative>', body, re.S).group(1)
         sub = re.search(r'<subjunctive>(.*?)</subjunctive>', body, re.S).group(1)
         imp = re.search(r'<imperative>(.*?)</imperative>', body, re.S).group(1)
+        cond = re.search(r'<conditional>(.*?)</conditional>', body, re.S).group(1)
         par = re.search(r'<participle>(.*?)</participle>', body, re.S).group(1)
 
         def six(node, tag):
@@ -45,6 +46,7 @@ def load_verbiste():
         templates[m.group(1)] = {
             'present': six(ind, 'present'), 'imp': six(ind, 'imperfect'), 'fs': six(ind, 'future'),
             'subj': six(sub, 'present'), 'imper': six(imp, 'imperative-present'),
+            'ps': six(ind, 'simple-past'), 'cond': six(cond, 'present'), 'subji': six(sub, 'imperfect'),
             'pp': six(par, 'past-participle'),
         }
     return verbs, templates
