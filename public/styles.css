@@ -142,7 +142,7 @@ h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; }
 .heatmap .v a:hover { color: var(--blue); }
 .heatmap .c.na { background: transparent; color: var(--muted); cursor: default; }
 .heatmap .c.na:hover { outline: 0; }
-.credits { max-width: 860px; margin: 1rem auto 2rem; padding: 0 1.2rem; line-height: 1.5; }
+.credits { line-height: 1.5; }
 .credits a { color: inherit; }
 
 
@@ -163,7 +163,7 @@ kbd { display: inline-block; font: 600 .68rem/1 ui-monospace, SFMono-Regular, Me
 .line .form { cursor: pointer; white-space: nowrap; }
 .line .form:hover { color: var(--ink); text-decoration: underline dotted; }
 .line .form.hl { color: var(--ink); font-weight: 700; }
-.line .sep { margin: 0 .4rem; opacity: .6; }
+.line .sep { margin: 0 .1rem; opacity: .6; }
 .line a { color: var(--blue); margin-left: .4rem; white-space: nowrap; font: .85rem ui-sans-serif, system-ui, sans-serif; }
 .prev { margin-top: .5rem; color: var(--muted); min-height: 1.3em; font-family: Georgia, serif; }
 .prev .ok { color: var(--good); font-weight: 700; } .prev .bad { color: var(--red); font-weight: 700; }
@@ -252,14 +252,21 @@ table.shortcuts kbd { margin: 0; font-size: .75rem; }
 .picker button.on { background: var(--blue); color: #fff; } .picker button.on small { color: rgba(255,255,255,.8); }
 .picker .pk-hint { font-size: .7rem; color: var(--muted); padding: 0 .4rem; white-space: nowrap; }
 
-/* answer buttons: one line */
+/* answer buttons: one line on wide screens, wrapping on phones */
 .card .actions { flex-wrap: nowrap; }
-.card .actions button { white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.card .actions button { white-space: nowrap; flex: 0 0 auto; }
+@media (max-width: 760px) { .card .actions .lbl { display: none; } }
 @media (max-width: 640px) {
-  .card .actions { gap: .35rem; }
-  .card .actions button { padding: .5rem .7rem; font-size: .92rem; }
-  .card .actions .lbl { display: none; }
+  .card .actions { flex-wrap: wrap; gap: .4rem; }
+  .card .actions button { padding: .5rem .8rem; font-size: .92rem; }
 }
+.meta .sess { margin-left: auto; white-space: nowrap; }
+.meta .sess b { color: var(--ink); font-weight: 600; }
+.ref-tools { display: flex; justify-content: flex-end; margin-top: .6rem; }
+.ref-grid .use { font-size: .82rem; line-height: 1.45; margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed var(--line); }
+.ref-grid .use b { font-weight: 600; }
+.ref-grid .use i { font-family: Georgia, serif; }
+#road-list .lvl-badge, .road-banner .lvl-badge { font-size: .62rem; padding: .05rem .35rem; }
 .accents[hidden] { display: none; }
 /* custom lists */
 .list-bar { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-top: .8rem; }

@@ -2,7 +2,7 @@
 
 Practise French conjugation: the 3,000 most frequent verbs (plus ~120 common pronominal ones such as *se lever*), each tagged with an estimated CEFR level (A1–C2), in 16 tenses: the twelve of everyday French (présent, passé composé, imparfait, plus-que-parfait, futur proche, futur simple, futur antérieur, conditionnel présent and passé, subjonctif présent and passé, impératif) and the four literary ones, for reading (passé simple, passé antérieur, subjonctif imparfait and plus-que-parfait du subjonctif). A roadmap of small steps takes you through them in teaching order.
 
-Plain HTML, CSS and JS, with no build step at runtime. Progress lives in the browser's localStorage, so clearing site data resets it (the Progrès page can export and import a backup).
+Plain HTML, CSS and JS, with no build step at runtime. Progress lives in the browser's localStorage, so clearing site data resets it (the Progrès page can export and import a backup; each export is timestamped).
 
 Live at <https://longkutoy.com/conjugaison/>.
 
@@ -11,7 +11,7 @@ Live at <https://longkutoy.com/conjugaison/>.
 - `public/`: the deployed site
   - `engine.js`: builds every form from `verbs.json` (simple tenses from templates; compound tenses, agreement, pronominal pronouns, elision and impératif in code)
   - `app.js`: drill, tableau, verb browser and progress views, plus the spaced-repetition logic
-  - `roadmap.js`: the study roadmap, 26 small steps (one tense × a few verbs, one verb per conjugation pattern) in teaching order
+  - `roadmap.js`: the study roadmap, 36 small steps (one tense × a few verbs, one verb per conjugation pattern) in teaching order, each with a rough CEFR level
   - `verbs.json`: generated, do not edit by hand
 - `scripts/build.py`: generates `public/verbs.json`
 - `data/glosses.tsv`: English meanings (hand-written)

@@ -21,7 +21,7 @@
   const S = Object.assign({
     mode: 'roadmap', step: Roadmap.STEPS[0].id, review: true, levels: [0], cats: Object.keys(E.CATS), pron: true,
     list: [...KEY13], tenses: E.TENSES.filter((t) => !t.lit).map((t) => t.id), strict: true,
-    revealOnEmpty: true, autoAccept: true, accentPicker: true, accentButtons: false, showTip: true, showTable: true, nextDelay: 0,
+    revealOnEmpty: true, autoAccept: true, accentPicker: true, accentButtons: false, showTip: true, showUse: true, showTable: true, nextDelay: 0,
     autoSpeak: true, voice: '', rate: 0.9,
   }, load(LS_S, {}));
   const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -159,13 +159,14 @@
     const t = $('#toast'); t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
   }
+  const stepLvl = (s) => `<span class="lvl-badge l${E.LEVELS.indexOf(s.lvl)}" title="Roughly CEFR ${s.lvl}">${s.lvl}</span>`;
   function renderBanner() {
     const b = $('#road-banner');
     b.hidden = S.mode !== 'roadmap' || !(current === 'drill' || current === 'table');
     if (b.hidden) return;
     const s = stepOf(S.step), pr = stepProgress(s), like = sameAs(s);
     b.innerHTML = `<div class="rb-top"><span class="muted small">Step ${stepIdx(s) + 1} of ${RM.length}</span>
-        <span class="badge t-${s.t}">${E.TENSE[s.t].name}</span> <b>${esc(s.title)}</b>
+        <span class="badge t-${s.t}">${E.TENSE[s.t].name}</span> <b>${esc(s.title)}</b> ${stepLvl(s)}
         <span class="pbar" title="${pr.solid} of ${pr.n} forms solid"><i style="width:${Math.round(100 * pr.frac)}%"></i></span>
         <span class="small muted">${pr.solid}/${pr.n} solid${pr.done ? ' ✓' : ''}</span>
         <button type="button" class="tip-toggle" id="tip-toggle" aria-expanded="${!!S.showTip}">${S.showTip ? 'Hide tip' : 'Show tip'}</button></div>
@@ -192,7 +193,7 @@
       const pr = stepProgress(st), on = st.id === S.step;
       return `<li class="${on ? 'cur' : ''} ${pr.done ? 'done' : ''}"><button type="button" data-step="${st.id}">
         <span class="n">${pr.done ? '✓' : i + 1}</span><span class="badge t-${st.t}">${E.TENSE[st.t].short}</span>
-        <span class="tt"><b>${esc(st.title)}</b> <span class="muted small">${st.verbs.map(esc).join(', ')}</span></span>
+        <span class="tt"><b>${esc(st.title)}</b> ${stepLvl(st)} <span class="muted small">${st.verbs.map(esc).join(', ')}</span></span>
         <span class="pbar"><i style="width:${Math.round(100 * pr.frac)}%"></i></span></button></li>`;
     }).join('');
     $('#by-list').hidden = S.mode !== 'list';
@@ -413,8 +414,6 @@
   });
   function keyHints() {
     const k = (x) => `<kbd>${x}</kbd>`;
-    $('#d-keys').innerHTML = `${k('↵')} check / next · ${S.revealOnEmpty ? k('↵') + ' on empty: reveal · ' : ''}${k('Esc')} skip · ${k(MOD + 'Z')} undo · ${S.accentPicker ? `after a/c/e/i/o/u: ${k('↓')} or ${k('1')}–${k('4')} accent · ` : ''}${S.accentButtons ? `${k(MOD + '1')}…${k(MOD + '0')} accents · ` : ''}${k(MOD + 'L')} listen · ${k(MOD + 'P')} ${k(MOD + 'T')} ${k(MOD + 'V')} ${k(MOD + 'R')} ${k(MOD + 'S')} tabs`;
-    $('#t-keys').innerHTML = `${k('↵')} next field / check · ${k('Esc')} new table · ${k(MOD + 'Z')} undo · ${S.accentPicker ? `after a/c/e/i/o/u: ${k('↓')} or ${k('1')}–${k('4')} accent · ` : ''}${S.accentButtons ? `${k(MOD + '1')}…${k(MOD + '0')} accents · ` : ''}${k(MOD + 'L')} listen`;
     $('#giveup-key').hidden = !S.revealOnEmpty;
     const rows = [
       ['↵ Enter', 'Check the answer · next question · next field (Tableau)'],
@@ -613,7 +612,7 @@
     return `<div class="line">${E.persons(v, t).map((p) => {
       const f = E.full(v, t, p, E.conj(v, t, p).disp);
       return `<span class="form${p === hl ? ' hl' : ''}" data-say="${esc(v.i)}|${t}|${p}" title="Listen">${esc(f)}</span>`;
-    }).join('<span class="sep">·</span>')} <a href="#" data-open-ref="${esc(v.i)}">all tenses →</a></div>`;
+    }).join(' <span class="sep">·</span> ')} <a href="#" data-open-ref="${esc(v.i)}">all tenses →</a></div>`;
   }
 
   function checkDrill(giveUp) {
@@ -781,12 +780,14 @@
       </div>
       ${v.note ? `<div class="note">${esc(v.note)}</div>` : ''}
       ${dictLinks(v)}
+      <div class="ref-tools"><button type="button" class="tip-toggle" data-use-toggle aria-expanded="${S.showUse !== false}">${S.showUse !== false ? 'Hide usage notes' : 'Show usage notes'}</button></div>
       <div class="ref-grid">${E.TENSES.map((t) => {
         const ps = E.persons(v, t.id);
         if (!ps.length) return '';
         return `<div class="card"><button class="badge t-${t.id}" data-tab="${esc(v.i)}|${t.id}" title="Practise this table">${t.name}</button>
           ${conjTable(v, t.id)}
-          <div class="mini">${esc(t.rule)}</div></div>`; }).join('')}
+          <div class="mini">${esc(t.rule)}</div>
+          ${S.showUse !== false && t.use ? `<div class="use">${t.use}</div>` : ''}</div>`; }).join('')}
       </div>`;
   }
   let browseLevel = 0, browseCat = 'all', browseShown = 120;
@@ -804,6 +805,7 @@
     $('#browse-more').textContent = `Show more (${list.length - browseShown} left)`;
   }
   $('#view-ref').addEventListener('click', (e) => {
+    if (e.target.closest('[data-use-toggle]')) { S.showUse = S.showUse === false; saveS(); renderRef(); return; }
     const b = e.target.closest('[data-ref],[data-toggle-list],[data-practise],[data-tab],[data-blevel]');
     if (!b) return;
     e.preventDefault();
@@ -852,7 +854,7 @@
     $('#road-summary').innerHTML = doneSteps === RM.length ? 'All steps done. Well done!'
       : `${doneSteps} of ${RM.length} steps done. Now on step ${stepIdx(curStep) + 1}: <b>${esc(curStep.title)}</b> (${E.TENSE[curStep.t].name}). Click a step to practise it.`;
     $('#road-strip').innerHTML = RM.map((st, i) => { const pr = stepProgress(st);
-      return `<button class="rs ${st.id === curStep.id ? 'cur' : ''}" data-rstep="${st.id}" title="${i + 1}. ${esc(st.title)} (${E.TENSE[st.t].name}): ${pr.solid}/${pr.n} solid"
+      return `<button class="rs ${st.id === curStep.id ? 'cur' : ''}" data-rstep="${st.id}" title="${i + 1}. ${esc(st.title)} (${E.TENSE[st.t].name}, ~${st.lvl}): ${pr.solid}/${pr.n} solid"
         style="background:${pr.frac ? heat(pr.frac) : 'var(--surface2)'};color:${pr.frac > .55 ? '#fff' : 'inherit'}">${pr.done ? '✓' : i + 1}</button>`; }).join('');
 
     // level × tense: mastered forms out of all forms
@@ -916,7 +918,7 @@
   });
   $('#export').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify({ app: 'conjugaison', v: 2, progress: P, settings: S })], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `conjugaison-progress-${dayStr()}.json`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); const ts = new Date(), p2 = (n) => String(n).padStart(2, '0'); a.download = `conjugaison-progress-${dayStr(ts)}-${p2(ts.getHours())}${p2(ts.getMinutes())}${p2(ts.getSeconds())}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
   $('#import').addEventListener('change', async (e) => {

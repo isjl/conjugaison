@@ -78,6 +78,7 @@
           <span><b id="d-verb"></b> <span id="d-en" class="muted"></span></span>
           <span id="d-level" class="lvl-badge"></span>
           <span id="d-review" class="review-tag" hidden title="A form from an earlier roadmap step">review</span>
+          <span class="sess small muted" title="This session: right answers / answers, and current streak of right answers"><b id="s-score">0 / 0</b> · streak <b id="s-streak">0</b></span>
         </div>
         <form id="d-form" class="prompt" autocomplete="off">
           <span id="d-pron" class="pron"></span>
@@ -94,8 +95,6 @@
         <div id="d-prev" class="prev small" aria-live="polite"></div>
         <div id="d-feedback" class="feedback" aria-live="polite"></div>
       </div>
-      <div class="session">This session: <b id="s-score">0 / 0</b> · streak <b id="s-streak">0</b></div>
-      <div class="keys" id="d-keys"></div>
     </section>
 
     <!-- TABLEAU -->
@@ -116,7 +115,6 @@
         </div>
         <div id="t-feedback" class="feedback" aria-live="polite"></div>
       </div>
-      <div class="keys" id="t-keys"></div>
       <p class="muted small">Fill in every form of one verb in one tense. The app alternates between your weakest tables and new, frequent verbs. Click any verb or heatmap cell to practise its table.</p>
     </section>
 
@@ -165,6 +163,14 @@
 
       <h2>Keyboard shortcuts</h2>
       <table class="shortcuts" id="shortcut-table"></table>
+
+      <h2>Credits</h2>
+      <p class="credits muted small">
+        Conjugation models from <a href="http://sarrazip.com/dev/verbiste.html">Verbiste</a> (GPL) ·
+        frequencies from <a href="http://www.lexique.org/">Lexique 3.83</a> (CC BY-SA) ·
+        CEFR levels derived from <a href="https://cental.uclouvain.be/cefrlex/flelex/">FLELex</a> (François et al., 2014; CC BY-NC-SA) and frequency.
+        Levels are estimates.
+      </p>
     </section>
 
     <!-- PROGRESS -->
@@ -199,12 +205,6 @@
     </section>
   </main>
 
-  <footer class="credits muted small">
-    Conjugation models from <a href="http://sarrazip.com/dev/verbiste.html">Verbiste</a> (GPL) ·
-    frequencies from <a href="http://www.lexique.org/">Lexique 3.83</a> (CC BY-SA) ·
-    CEFR levels derived from <a href="https://cental.uclouvain.be/cefrlex/flelex/">FLELex</a> (François et al., 2014; CC BY-NC-SA) and frequency.
-    Levels are estimates.
-  </footer>
 
   <script src="engine.js"></script>
   <script src="roadmap.js"></script>
