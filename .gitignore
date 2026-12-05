@@ -1,0 +1,4 @@
+.DS_Store
+data/raw/
+.claude/
+__pycache__/
