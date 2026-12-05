@@ -14,6 +14,7 @@
     <nav class="tabs" role="tablist">
       <button data-view="drill" class="active">Pratique <kbd data-k="P"></kbd></button>
       <button data-view="table">Tableau <kbd data-k="T"></kbd></button>
+      <button data-view="phrases">Phrases <kbd data-k="H"></kbd></button>
       <button data-view="ref">Verbes <kbd data-k="V"></kbd></button>
       <button data-view="progress">Progrès <kbd data-k="R"></kbd></button>
       <button data-view="settings" aria-label="Réglages" title="Réglages">⚙︎ <kbd data-k="S"></kbd></button>
@@ -118,6 +119,35 @@
       <p class="muted small">Fill in every form of one verb in one tense. The app alternates between your weakest tables and new, frequent verbs. Click any verb or heatmap cell to practise its table.</p>
     </section>
 
+    <!-- PHRASES -->
+    <section id="view-phrases" class="view">
+      <details class="settings" id="ph-road">
+        <summary>Phrases roadmap <span id="ph-summary" class="muted"></span></summary>
+        <p class="muted small">Choose the right tense, auxiliary and agreement in real sentences, one rule per step. Each sentence comes back with a different subject or verb, so you learn the rule rather than the answer. A step is done when you get 8 of your last 10 sentences right. Each step says which Pratique step to do first.</p>
+        <ol id="ph-list" class="road"></ol>
+        <label class="toggle small"><input type="checkbox" id="ph-review"> Mix in a few sentences from earlier steps for review</label>
+      </details>
+      <div id="ph-banner" class="road-banner"></div>
+      <div class="card drill">
+        <div class="meta">
+          <span class="small muted">Type the verbs in the right form.</span>
+          <span id="p-review" class="review-tag" hidden title="A sentence from an earlier step">review</span>
+          <span class="sess small muted" title="This session: right sentences / sentences, and current streak"><b id="p-score">0 / 0</b> · streak <b id="p-streak">0</b></span>
+        </div>
+        <form id="p-form" class="sentence" autocomplete="off"></form>
+        <div class="accents"></div>
+        <div class="actions">
+          <button id="p-check" class="primary">Vérifier <kbd>↵</kbd></button>
+          <button id="p-giveup" class="ghost">Je ne sais pas</button>
+          <button id="p-skip" class="ghost">Passer <kbd>Esc</kbd></button>
+          <button id="p-listen" class="ghost" hidden>🔊<span class="lbl"> Écouter</span> <kbd data-k="L"></kbd></button>
+          <button id="p-undo" class="ghost" hidden title="Undo the last answer">↶<span class="lbl"> Annuler</span> <kbd data-k="Z"></kbd></button>
+        </div>
+        <div id="p-prev" class="prev small" aria-live="polite"></div>
+        <div id="p-feedback" class="feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
     <!-- VERBS / REFERENCE -->
     <section id="view-ref" class="view">
       <div class="ref-search">
@@ -179,6 +209,9 @@
       <h2>Roadmap</h2>
       <p class="muted small" id="road-summary"></p>
       <div id="road-strip" class="road-strip"></div>
+      <h2>Phrases roadmap</h2>
+      <p class="muted small" id="ph-psummary"></p>
+      <div id="ph-strip" class="road-strip"></div>
       <h2>Mastered forms by level and tense</h2>
       <p class="muted small">A form goes up one level (0–5) each time you get it right, and back to 0 when you miss it. Level 5 counts as mastered. Click a cell to drill that level in that tense.</p>
       <div id="level-grid" class="heatmap"></div>
@@ -208,6 +241,7 @@
 
   <script src="engine.js"></script>
   <script src="roadmap.js"></script>
+  <script src="phrases.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

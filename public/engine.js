@@ -174,6 +174,29 @@
     return { disp: forms.join(' / '), acc: forms };
   }
 
+  // A form for one subject in a sentence (Phrases). Options:
+  //   g:  'm' | 'f' — the subject's gender, so être-participles agree (left out: either is accepted)
+  //   ax: 'a' | 'e' — the auxiliary, for verbs that take both (sortir la poubelle / sortir); default être
+  //   pp: 'ms' | 'mp' | 'fs' | 'fp' — force the participle (agreement with a preceding object)
+  //   force: use ax even for a verb that normally takes the other auxiliary (to recognise mistakes)
+  // Returns { disp, acc, ax } like conj(), or null.
+  function conjFor(v, t, p, o = {}) {
+    if (typeof v === 'string') v = verb(v);
+    if (!v || !persons(v, t).includes(p)) return null;
+    if (!COMPOUND[t]) return { ...raw(v, t, p), ax: null };
+    const ax = o.force && o.ax ? o.ax : v.s ? 'e' : v.a === 'a' ? 'a' : v.a === 'e' ? 'e' : (o.ax || 'e');
+    const aux = simple(AUX[ax], COMPOUND[t], p)[0];
+    const [ms, mp, fs, fp] = participles(v);
+    const PP = { ms, mp, fs, fp };
+    let pps, disp;
+    if (o.pp) pps = [PP[o.pp]];
+    else if (ax === 'a' || v.n) pps = [ms];
+    else if (o.g && p !== 4) pps = [p >= 3 ? PP[o.g + 'p'] : PP[o.g + 's']];
+    else { const a = agreed(v, p); pps = a.acc; disp = reflexive(v, p, aux + ' ' + a.disp); }
+    const acc = [...new Set(pps)].map((x) => reflexive(v, p, aux + ' ' + x));
+    return { disp: disp || acc.join(' / '), acc, ax };
+  }
+
   // Subject pronoun as shown in prompts ('que je', '(tu)', 'il'...).
   function pronoun(v, t, p) {
     if (t === 'imper') return '(' + PERSONS[p] + ')';
@@ -191,7 +214,7 @@
     return pr + ' ' + form;
   }
 
-  const api = { PERSONS, LEVELS, CATS, TENSES, TENSE, COMPOUND, init, verb, conj, persons, pronoun, full, baseInf, modelOf, participles,
+  const api = { PERSONS, LEVELS, CATS, TENSES, TENSE, COMPOUND, init, verb, conj, conjFor, startsVowel, persons, pronoun, full, baseInf, modelOf, participles,
     get data() { return DATA; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(this);

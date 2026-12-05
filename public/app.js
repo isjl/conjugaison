@@ -22,7 +22,7 @@
     mode: 'roadmap', step: Roadmap.STEPS[0].id, review: true, levels: [0], cats: Object.keys(E.CATS), pron: true,
     list: [...KEY13], tenses: E.TENSES.filter((t) => !t.lit).map((t) => t.id), strict: true,
     revealOnEmpty: true, autoAccept: true, accentPicker: true, accentButtons: false, showTip: true, showUse: true, showTable: true, nextDelay: 0,
-    autoSpeak: true, voice: '', rate: 0.9,
+    autoSpeak: true, voice: '', rate: 0.9, phStep: Phrases.STEPS[0].id, phLesson: true,
   }, load(LS_S, {}));
   const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const MOD = IS_MAC ? '⌥' : 'Alt+';
@@ -390,7 +390,7 @@
   window.addEventListener('scroll', pickerClose, { passive: true });
 
   // ---------- keyboard ----------
-  const VIEW_KEYS = { KeyP: 'drill', KeyT: 'table', KeyV: 'ref', KeyR: 'progress', KeyS: 'settings' };
+  const VIEW_KEYS = { KeyP: 'drill', KeyT: 'table', KeyH: 'phrases', KeyV: 'ref', KeyR: 'progress', KeyS: 'settings' };
   document.addEventListener('keydown', (e) => {
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
       const m = /^Digit(\d)$/.exec(e.code);
@@ -403,27 +403,29 @@
       }
       if (VIEW_KEYS[e.code]) { e.preventDefault(); show(VIEW_KEYS[e.code]); return; }
       if (e.code === 'KeyL') { e.preventDefault(); listen(); return; }
-      if (e.code === 'KeyZ') { e.preventDefault(); if (current === 'drill') undoDrill(); else if (current === 'table') undoTableau(); return; }
+      if (e.code === 'KeyZ') { e.preventDefault(); if (current === 'drill') undoDrill(); else if (current === 'table') undoTableau(); else if (current === 'phrases') undoP(); return; }
     }
     if (e.key === 'Escape') {
       if (current === 'drill') { e.preventDefault(); if (answered) { if (autoTimer) cancelAuto(); else nextQ(); } else skipQ(); }
       else if (current === 'table') { e.preventDefault(); newTableau(); }
+      else if (current === 'phrases') { e.preventDefault(); if (pAnswered) { if (pTimer) cancelPAuto(); else nextP(); } else skipP(); }
       return;
     }
     if (e.key === 'Enter' && current === 'drill' && answered && !document.activeElement?.closest?.('button')) { e.preventDefault(); nextQ(); }
+    if (e.key === 'Enter' && current === 'phrases' && pAnswered && !document.activeElement?.closest?.('button, form')) { e.preventDefault(); nextP(); }
   });
   function keyHints() {
     const k = (x) => `<kbd>${x}</kbd>`;
     $('#giveup-key').hidden = !S.revealOnEmpty;
     const rows = [
-      ['↵ Enter', 'Check the answer · next question · next field (Tableau)'],
+      ['↵ Enter', 'Check the answer · next question · next field (Tableau) or next blank (Phrases)'],
       ['↵ on an empty answer', 'Reveal the answer, like “Je ne sais pas” (can be turned off above)'],
-      ['Esc', 'Pratique: skip the question (no penalty), or stop the countdown to the next question · Tableau: new table'],
+      ['Esc', 'Pratique and Phrases: skip the question (no penalty), or stop the countdown to the next question · Tableau: new table'],
       ['↓ / ↑ right after a, c, e, i, o, u', 'Turn the letter you just typed into an accented one: e → é → è → ê → ë (1, 2, 3, 4 pick one directly). Just keep typing to keep the plain letter.'],
       [`${MOD}1 … ${MOD}0`, ACC.map((c, i) => `${DIGIT(i)} ${c}`).join(' · ') + ' (add Shift for capitals)'],
       [`${MOD}Z`, 'Undo the last answer (or skip): the question comes back with what you typed, and its score is taken back'],
       [`${MOD}L`, 'Listen to the answer again'],
-      [`${MOD}P · ${MOD}T · ${MOD}V · ${MOD}R · ${MOD}S`, 'Pratique · Tableau · Verbes · Progrès · Réglages'],
+      [`${MOD}P · ${MOD}T · ${MOD}H · ${MOD}V · ${MOD}R · ${MOD}S`, 'Pratique · Tableau · Phrases · Verbes · Progrès · Réglages'],
     ];
     $('#shortcut-table').innerHTML = rows.map(([a, b]) => `<tr><td><kbd>${esc(a)}</kbd></td><td>${esc(b)}</td></tr>`).join('');
   }
@@ -460,6 +462,7 @@
   function listen() {
     if (current === 'drill' && cur && answered) speak(spoken(cur.v, cur.t, cur.p));
     else if (current === 'table' && tab && tabChecked) speak(drillPersons(tab.v, tab.t).map((p) => spoken(tab.v, tab.t, p)));
+    else if (current === 'phrases') listenP();
   }
 
   // ---------- shared bits: tables, dictionary links ----------
@@ -549,9 +552,9 @@
   }
 
   // ---------- undo (one stack per mode) ----------
-  const undos = { drill: [], table: [] };
+  const undos = { drill: [], table: [], phr: [] };
   function pushUndo(mode, e) { undos[mode].push(e); if (undos[mode].length > 30) undos[mode].shift(); updUndo(); }
-  function updUndo() { $('#d-undo').hidden = !undos.drill.length; $('#t-undo').hidden = !undos.table.length; }
+  function updUndo() { $('#d-undo').hidden = !undos.drill.length; $('#t-undo').hidden = !undos.table.length; $('#p-undo').hidden = !undos.phr.length; }
   const updScore = () => { $('#s-score').textContent = `${sess.c} / ${sess.n}`; $('#s-streak').textContent = sess.streak; };
 
   let autoTimer = null, freshUntil = 0, lastAns = '';
@@ -761,9 +764,262 @@
   $('#t-listen').addEventListener('click', listen);
   $('#t-undo').addEventListener('click', undoTableau);
 
+  // ---------- phrases: tense, auxiliary and agreement in sentences ----------
+  // Progress lives in P.ph: f = per frame (Leitner box, counts), h = per step the last answers
+  // (1/0, review sentences excluded), done = steps finished, m = per step first-time vs repeat counts.
+  const PS = Phrases.STEPS, PH_TARGET = 8, PH_WINDOW = 10;
+  const phStep = (id) => PS.find((s) => s.id === id) || PS[0];
+  const phIdx = (s) => PS.indexOf(s);
+  const ph = () => (P.ph ||= { f: {}, h: {}, done: {}, m: {} });
+  function phProgress(s) {
+    const last = (ph().h[s.id] || []).slice(-PH_WINDOW), right = last.reduce((a, b) => a + b, 0);
+    return { right, n: last.length, frac: Math.min(1, right / PH_TARGET), done: !!ph().done[s.id] };
+  }
+  const phOpen = (from = 0) => { for (let i = 0; i < PS.length; i++) { const s = PS[(from + i) % PS.length]; if (!ph().done[s.id]) return s; } return null; };
+  const formsStepLabel = (id) => { const s = RM.find((x) => x.id === id); return s ? `Pratique step ${stepIdx(s) + 1} (${esc(s.title)})` : ''; };
+  const phNorm = (x) => strip(norm(x));
+
+  let pq = null, pAnswered = false, pTimer = null, pFresh = 0, pLast = '';
+  const pRecent = [], pSeen = new Set(), psess = { n: 0, c: 0, streak: 0 };
+  const updPScore = () => { $('#p-score').textContent = `${psess.c} / ${psess.n}`; $('#p-streak').textContent = psess.streak; };
+
+  function renderPhRoad() {
+    $('#ph-list').innerHTML = PS.map((st, i) => {
+      const pr = phProgress(st), on = st.id === S.phStep;
+      return `<li class="${on ? 'cur' : ''} ${pr.done ? 'done' : ''}"><button type="button" data-phstep="${st.id}">
+        <span class="n">${pr.done ? '✓' : i + 1}</span><span class="lvl-badge l${E.LEVELS.indexOf(st.lvl)}">${st.lvl}</span>
+        <span class="tt"><b>${esc(st.title)}</b></span>
+        <span class="pbar"><i style="width:${Math.round(100 * pr.frac)}%"></i></span></button></li>`;
+    }).join('');
+    $('#ph-review').checked = !!S.review;
+    const st = phStep(S.phStep);
+    $('#ph-summary').textContent = `· step ${phIdx(st) + 1} of ${PS.length}: ${st.title}`;
+    const pr = phProgress(st);
+    $('#ph-banner').innerHTML = `<div class="rb-top"><span class="muted small">Step ${phIdx(st) + 1} of ${PS.length}</span>
+        <b>${esc(st.title)}</b> <span class="lvl-badge l${E.LEVELS.indexOf(st.lvl)}" title="Roughly CEFR ${st.lvl}">${st.lvl}</span>
+        <span class="pbar" title="${pr.right} of your last ${pr.n} sentences right; the step is done at ${PH_TARGET} of ${PH_WINDOW}"><i style="width:${Math.round(100 * pr.frac)}%"></i></span>
+        <span class="small muted">${pr.done ? 'done ✓' : pr.n ? `${pr.right} right of your last ${pr.n} · goal: ${PH_TARGET} of ${PH_WINDOW}` : `goal: ${PH_TARGET} right out of ${PH_WINDOW}`}</span>
+        <button type="button" class="tip-toggle" id="ph-lesson-toggle" aria-expanded="${!!S.phLesson}">${S.phLesson ? 'Hide lesson' : 'Show lesson'}</button></div>
+      ${S.phLesson ? `<div class="small rb-tip">${st.lesson}${st.after ? ` <span class="muted">Best after ${formsStepLabel(st.after)}.</span>` : ''}</div>` : ''}`;
+  }
+  function selectPhStep(id) { S.phStep = phStep(id).id; saveS(); renderPhRoad(); }
+  $('#ph-road').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-phstep]'); if (!b) return;
+    e.preventDefault(); selectPhStep(b.dataset.phstep); nextP();
+  });
+  $('#ph-review').addEventListener('change', (e) => { S.review = e.target.checked; saveS(); });
+  $('#ph-banner').addEventListener('click', (e) => {
+    if (!e.target.closest('#ph-lesson-toggle')) return;
+    S.phLesson = !S.phLesson; saveS(); renderPhRoad(); if (!pAnswered) $('#p-form input')?.focus();
+  });
+
+  // Earlier steps' frames, weakest first; frames not met yet now and then.
+  function phReviewFrame() {
+    const before = PS.slice(0, phIdx(phStep(S.phStep))).flatMap((s) => s.frames), items = [], w = [];
+    for (const f of before) {
+      if (pRecent.includes(f.id)) continue;
+      const it = ph().f[f.id];
+      if (it && it.b >= MAX_BOX) continue;
+      items.push(f); w.push(it ? (MAX_BOX + 1 - it.b) ** 2 : 1);
+    }
+    return items.length ? weightedPick(items, w) : null;
+  }
+  function pickPhrase() {
+    const st = phStep(S.phStep);
+    let frame = null, review = false;
+    if (S.review && phIdx(st) > 0 && Math.random() < 0.2) { frame = phReviewFrame(); review = !!frame; }
+    if (!frame) {
+      const fs = st.frames.filter((f) => !pRecent.includes(f.id));
+      const unseen = fs.filter((f) => !ph().f[f.id]), seen = fs.filter((f) => ph().f[f.id]);
+      if (unseen.length && (!seen.length || Math.random() < 0.6)) frame = rand(unseen);
+      else frame = weightedPick(seen, seen.map((f) => (MAX_BOX + 1 - ph().f[f.id].b) ** 2));
+    }
+    pRecent.push(frame.id); if (pRecent.length > 5) pRecent.shift();
+    // the same exact sentence never twice in a session (when the frame has other variants)
+    let inst = null;
+    for (let k = 0; k < 15; k++) { inst = Phrases.instantiate(frame); if (!pSeen.has(inst.key)) break; }
+    pSeen.add(inst.key);
+    return { inst, review };
+  }
+
+  const cueHtml = (s) => esc(s).replace(/\*([^*]+)\*/g, '<u class="cue">$1</u>');
+  const blankWidth = (b) => { const n = Math.max(...b.tuples.flatMap((t) => t.acc.map((a) => a.length))); return n <= 7 ? 8 : n <= 12 ? 13 : n <= 17 ? 18 : 23; };
+  function renderPhrase(values = []) {
+    const { inst, review } = pq;
+    $('#p-review').hidden = !review;
+    $('#p-form').innerHTML = Phrases.segments(inst).map((x) => x.b === undefined ? cueHtml(x.t)
+      : `<span class="blank"><input class="answer" data-i="${x.b}" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" style="width:${blankWidth(inst.blanks[x.b])}ch" aria-label="${esc(inst.blanks[x.b].v)}" value="${esc(values[x.b] || '')}"><span class="hint">(${esc(inst.blanks[x.b].v)})</span><span class="fix" data-pfix="${x.b}"></span></span>${x.cmp ? ' ' + cueHtml(x.cmp) : ''}`).join('')
+      + '<button type="submit" hidden></button>';
+    $('#p-feedback').innerHTML = '';
+    $('#p-check').innerHTML = 'Vérifier <kbd>↵</kbd>'; $('#p-giveup').hidden = false; $('#p-skip').hidden = false; $('#p-listen').hidden = true;
+    const inputs = [...$('#p-form').querySelectorAll('input')];
+    (inputs.find((i) => !i.value) || inputs[0])?.focus();
+  }
+  function cancelPAuto() {
+    if (pTimer) { clearInterval(pTimer); pTimer = null; }
+    if (pAnswered) $('#p-check').innerHTML = 'Suivant → <kbd>↵</kbd>';
+  }
+  function nextP(auto) {
+    cancelPAuto();
+    if (canSpeak && !auto) speechSynthesis.cancel();
+    $('#p-prev').innerHTML = pAnswered && pLast ? pLast : '';
+    pq = pickPhrase(); pAnswered = false;
+    if (auto) pFresh = Date.now() + 800;
+    renderPhRoad(); renderPhrase();
+  }
+  function startPAuto(seconds) {
+    if (seconds <= 0) { nextP(true); return; }
+    const end = Date.now() + seconds * 1000;
+    const label = () => { $('#p-check').innerHTML = `Suivant → <span class="count">${Math.max(1, Math.ceil((end - Date.now()) / 1000))}</span> <kbd>↵</kbd>`; };
+    label();
+    pTimer = setInterval(() => { if (Date.now() >= end) { cancelPAuto(); if (current === 'phrases' && pAnswered) nextP(true); } else label(); }, 100);
+  }
+  $('#view-phrases').addEventListener('mousedown', (e) => { if (pTimer && !e.target.closest('#p-check')) cancelPAuto(); });
+
+  const pValues = () => [...$('#p-form').querySelectorAll('input')].sort((a, b) => a.dataset.i - b.dataset.i).map((i) => i.value);
+  // Grade every blank against each accepted combination of tenses; keep the best combination.
+  function gradePhrase(values) {
+    let best = null;
+    pq.inst.frame.tuples.forEach((_, j) => {
+      const gs = pq.inst.blanks.map((b, i) => grade(values[i] || '', b.tuples[j].acc));
+      const oks = gs.map((g) => g === 'ok' || (g === 'accent' && !S.strict));
+      const score = oks.filter(Boolean).length;
+      if (!best || score > best.score) best = { j, gs, oks, score };
+    });
+    best.ok = best.oks.every(Boolean);
+    return best;
+  }
+  function recordPhrase(frame, step, ok, review) {
+    const X = ph(), prev = { f: X.f[frame.id] && { ...X.f[frame.id] }, h: X.h[step] && [...X.h[step]], m: X.m[step] && { ...X.m[step] }, done: X.done[step] };
+    const it = X.f[frame.id] ? { ...X.f[frame.id] } : { b: 0, c: 0, w: 0, t: 0, n: 0 };
+    const first = !it.n;
+    it.n++; it.t = Date.now();
+    if (ok) { it.c++; it.b = Math.min(MAX_BOX, it.b + 1); } else { it.w++; it.b = 0; }
+    X.f[frame.id] = it;
+    const m = X.m[frame.step] ||= { fn: 0, fc: 0, rn: 0, rc: 0 };
+    if (first) { m.fn++; if (ok) m.fc++; } else { m.rn++; if (ok) m.rc++; }
+    if (!review) { const h = X.h[step] ||= []; h.push(ok ? 1 : 0); if (h.length > 30) h.shift(); }
+    const d = dayStr();
+    P.days[d] ||= { n: 0, c: 0 };
+    P.days[d].n++; if (ok) P.days[d].c++;
+    P.days[d].m = countMastered();
+    saveP();
+    return { frame: frame.id, fstep: frame.step, step, prev, prevM: prev.m, d, ok };
+  }
+  function unrecordPhrase(r) {
+    const X = ph();
+    if (r.prev.f) X.f[r.frame] = r.prev.f; else delete X.f[r.frame];
+    if (r.prev.h) X.h[r.step] = r.prev.h; else delete X.h[r.step];
+    if (r.prev.done) X.done[r.step] = r.prev.done; else delete X.done[r.step];
+    // m is kept per frame step (= step, or the earlier step for a review)
+    const mStep = r.fstep;
+    if (mStep === r.step) { if (r.prevM) X.m[mStep] = r.prevM; else delete X.m[mStep]; }
+    else { const m = X.m[mStep]; if (m) { const first = !r.prev.f; if (first) { m.fn--; if (r.ok) m.fc--; } else { m.rn--; if (r.ok) m.rc--; } } }
+    const dd = P.days[r.d];
+    if (dd) { dd.n--; if (r.ok) dd.c--; if (dd.n <= 0) delete P.days[r.d]; }
+  }
+  function checkPhStep() {
+    const st = phStep(S.phStep), pr = phProgress(st);
+    if (pr.done || pr.n < PH_WINDOW || pr.right < PH_TARGET) return;
+    ph().done[st.id] = Date.now(); saveP();
+    const next = phOpen(phIdx(st) + 1);
+    if (next) { S.phStep = next.id; saveS(); }
+    toast(next ? `🎉 Phrases step ${phIdx(st) + 1} done: ${st.title}. Next: ${next.title}` : '🎉 You finished every Phrases step so far. More are coming; pick any step to review it.');
+  }
+  const DIAG = {
+    tense: (d, b, tu) => `that’s the ${E.TENSE[d.t].name.toLowerCase()}; here it’s the ${tu.ts.map((t) => E.TENSE[t].name.toLowerCase()).join(' or the ')}`,
+    aux: (d, b) => `${esc(b.v)} takes ${d.ax === 'e' ? 'être' : 'avoir'} here, not ${d.ax === 'e' ? 'avoir' : 'être'}`,
+    agree: (d) => d.ax === 'e' ? 'check the agreement: with être the participle agrees with the subject' : 'with avoir the participle does not agree with the subject',
+    person: () => 'right tense, but that is the form for another subject',
+  };
+  function checkPhrase(giveUp) {
+    if (!pq) return;
+    if (pAnswered) { nextP(); return; }
+    const values = pValues();
+    if (!giveUp && values.every((v) => !v.trim())) {
+      if (!S.revealOnEmpty || Date.now() < pFresh) { $('#p-form input')?.focus(); return; }
+      giveUp = true;
+    }
+    const r = giveUp ? { j: 0, gs: values.map(() => 'no'), oks: values.map(() => false), ok: false } : gradePhrase(values);
+    const { inst, review } = pq, frame = inst.frame, ok = r.ok;
+    const before = { ...psess };
+    const rec = recordPhrase(frame, S.phStep, ok, review);
+    pushUndo('phr', { q: { frame: frame.id, subj: inst.subj, picks: inst.picks, review }, values, rec, sess: before, phStep: S.phStep });
+    psess.n++; if (ok) { psess.c++; psess.streak++; } else psess.streak = 0;
+    updPScore();
+    const inputs = [...$('#p-form').querySelectorAll('input')];
+    const answers = inst.blanks.map((b, i) => r.oks[i] ? values[i].trim().toLowerCase() : b.tuples[r.j].disp);
+    inputs.forEach((inp) => {
+      const i = +inp.dataset.i; inp.readOnly = true; inp.className = 'answer ' + (r.oks[i] ? 'ok' : 'bad');
+      $(`[data-pfix="${i}"]`).textContent = r.oks[i] ? (r.gs[i] === 'accent' ? '≈ ' + inst.blanks[i].tuples[r.j].disp : '') : '→ ' + inst.blanks[i].tuples[r.j].disp;
+    });
+    const sentence = (j, mine) => Phrases.segments(inst, inst.blanks.map((b, i) => mine ? answers[i] : b.tuples[j].disp)).map((x) => x.ans ? `<b>${esc(x.t)}</b>` : cueHtml(x.t)).join('');
+    const notes = giveUp ? [] : inst.blanks.map((b, i) => {
+      if (r.oks[i] || !values[i].trim()) return '';
+      if (r.gs[i] === 'accent') return `<div class="diag">✗ <b>${esc(values[i].trim())}</b>: check the accents.</div>`;
+      const d = Phrases.diagnose(b, b.tuples[r.j], values[i], phNorm);
+      return d ? `<div class="diag">✗ <b>${esc(values[i].trim())}</b>: ${DIAG[d.kind](d, b, b.tuples[r.j])}.</div>` : '';
+    }).join('');
+    const others = frame.tuples.map((_, j) => j).filter((j) => j !== r.j).map((j) => sentence(j));
+    const verdict = ok ? `<span class="verdict ok">✓ Correct</span>` : `<span class="verdict bad">${giveUp ? 'Answer:' : '✗ Not quite:'}</span>`;
+    $('#p-feedback').innerHTML = `${verdict} <span class="full">${sentence(r.j, ok)}</span>${notes}
+      <div class="rule">${esc(frame.why)}</div>
+      ${others.length ? `<div class="rule">Also right: ${others.map((x) => `<span class="full alt">${x}</span>`).join(' · ')}</div>` : ''}`;
+    pLast = `<span class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'}</span> ${sentence(r.j, ok)}`;
+    $('#p-prev').innerHTML = '';
+    $('#p-check').innerHTML = 'Suivant → <kbd>↵</kbd>'; $('#p-giveup').hidden = true; $('#p-skip').hidden = true; $('#p-listen').hidden = !canSpeak;
+    pAnswered = true;
+    $('#p-check').focus();
+    checkPhStep(); renderPhRoad();
+    if (S.autoSpeak) listenP();
+    if (ok && S.nextDelay >= 0) startPAuto(S.nextDelay);
+  }
+  function listenP() {
+    if (!pq || !pAnswered) return;
+    const r = gradePhrase(pValues());
+    speak(Phrases.plain(Phrases.segments(pq.inst, pq.inst.blanks.map((b, i) => b.tuples[r.j].acc[0]))));
+  }
+  function skipP() {
+    if (!pq || pAnswered) return;
+    pushUndo('phr', { q: { frame: pq.inst.frame.id, subj: pq.inst.subj, picks: pq.inst.picks, review: pq.review }, values: pValues(), rec: null, sess: { ...psess } });
+    pLast = ''; nextP();
+  }
+  function undoP() {
+    const e = undos.phr.pop(); if (!e) return;
+    cancelPAuto(); if (canSpeak) speechSynthesis.cancel();
+    if (e.rec) { unrecordPhrase(e.rec); saveP(); }
+    if (e.phStep && e.phStep !== S.phStep) { S.phStep = e.phStep; saveS(); }
+    Object.assign(psess, e.sess); updPScore();
+    const frame = Phrases.FRAME.get(e.q.frame);
+    pq = { inst: Phrases.instantiate(frame, Math.random, { subj: e.q.subj, opts: e.q.picks }), review: e.q.review };
+    pAnswered = false; $('#p-prev').innerHTML = '';
+    renderPhRoad(); renderPhrase(e.values); updUndo();
+  }
+  $('#p-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (pAnswered) { nextP(); return; }
+    const inputs = [...$('#p-form').querySelectorAll('input')];
+    const i = inputs.indexOf(document.activeElement);
+    const nextEmpty = inputs.slice(i + 1).find((x) => !x.value.trim());
+    if (i >= 0 && nextEmpty && inputs[i].value.trim()) nextEmpty.focus(); else checkPhrase(false);
+  });
+  $('#p-form').addEventListener('input', (e) => {
+    if (!S.autoAccept || pAnswered || !pq || e.isComposing) return;
+    const values = pValues();
+    const exact = pq.inst.frame.tuples.some((_, j) => pq.inst.blanks.every((b, i) => grade(values[i] || '', b.tuples[j].acc) === 'ok'));
+    if (exact) checkPhrase(false);
+  });
+  $('#p-check').addEventListener('click', () => checkPhrase(false));
+  $('#p-giveup').addEventListener('click', () => checkPhrase(true));
+  $('#p-skip').addEventListener('click', skipP);
+  $('#p-undo').addEventListener('click', undoP);
+  $('#p-listen').addEventListener('click', listenP);
+
   // ---------- verbs (reference + browse) ----------
   let refVerb = 'être';
   const heat = (m) => `color-mix(in oklab, var(--good) ${Math.round(15 + m * 85)}%, var(--surface2))`;
+  const phLinks = (t) => { const st = PS.filter((s) => s.ts.includes(t));
+    return st.length ? ` <span class="ph-links">Practise in Phrases: ${st.map((s) => `<a href="#" data-goph="${s.id}">${esc(s.title)}</a>`).join(' · ')}</span>` : ''; };
   function renderRef() {
     const v = E.verb(refVerb);
     const inList = myList().verbs.includes(v.i), ln = esc(myList().name);
@@ -787,7 +1043,7 @@
         return `<div class="card"><button class="badge t-${t.id}" data-tab="${esc(v.i)}|${t.id}" title="Practise this table">${t.name}</button>
           ${conjTable(v, t.id)}
           <div class="mini">${esc(t.rule)}</div>
-          ${S.showUse !== false && t.use ? `<div class="use">${t.use}</div>` : ''}</div>`; }).join('')}
+          ${S.showUse !== false && t.use ? `<div class="use">${t.use}${phLinks(t.id)}</div>` : ''}</div>`; }).join('')}
       </div>`;
   }
   let browseLevel = 0, browseCat = 'all', browseShown = 120;
@@ -806,6 +1062,7 @@
   }
   $('#view-ref').addEventListener('click', (e) => {
     if (e.target.closest('[data-use-toggle]')) { S.showUse = S.showUse === false; saveS(); renderRef(); return; }
+    const gp = e.target.closest('[data-goph]'); if (gp) { e.preventDefault(); selectPhStep(gp.dataset.goph); pq = null; show('phrases'); return; }
     const b = e.target.closest('[data-ref],[data-toggle-list],[data-practise],[data-tab],[data-blevel]');
     if (!b) return;
     e.preventDefault();
@@ -844,6 +1101,7 @@
     const doneSteps = RM.filter((st) => stepProgress(st).done).length;
     $('#stats').innerHTML = stat(mastered.toLocaleString(), 'forms mastered')
       + stat(`${doneSteps}<small>/${RM.length}</small>`, 'roadmap steps done')
+      + stat(`${PS.filter((st) => ph().done[st.id]).length}<small>/${PS.length}</small>`, 'Phrases steps done')
       + stat(a7 !== null ? Math.round(100 * a7) + '%' : '–', 'accuracy, last 7 days' + (delta !== null ? ` <em class="${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} pts vs the week before</em>` : ''))
       + stat(verbsSeen.size.toLocaleString(), `verbs practised (of ${VERBS.length.toLocaleString()})`)
       + stat(P.days[dayStr()]?.n || 0, 'answers today')
@@ -855,6 +1113,18 @@
       : `${doneSteps} of ${RM.length} steps done. Now on step ${stepIdx(curStep) + 1}: <b>${esc(curStep.title)}</b> (${E.TENSE[curStep.t].name}). Click a step to practise it.`;
     $('#road-strip').innerHTML = RM.map((st, i) => { const pr = stepProgress(st);
       return `<button class="rs ${st.id === curStep.id ? 'cur' : ''}" data-rstep="${st.id}" title="${i + 1}. ${esc(st.title)} (${E.TENSE[st.t].name}, ~${st.lvl}): ${pr.solid}/${pr.n} solid"
+        style="background:${pr.frac ? heat(pr.frac) : 'var(--surface2)'};color:${pr.frac > .55 ? '#fff' : 'inherit'}">${pr.done ? '✓' : i + 1}</button>`; }).join('');
+
+    // phrases roadmap, and accuracy on sentences seen for the first time vs seen before
+    const phCur = phStep(S.phStep), phDoneN = PS.filter((st) => ph().done[st.id]).length;
+    const M = Object.values(ph().m).reduce((a, m) => ({ fn: a.fn + m.fn, fc: a.fc + m.fc, rn: a.rn + m.rn, rc: a.rc + m.rc }), { fn: 0, fc: 0, rn: 0, rc: 0 });
+    const pct = (c, n) => n ? Math.round(100 * c / n) + '%' : '–';
+    const gap = M.fn >= 15 && M.rn >= 15 && M.rc / M.rn - M.fc / M.fn > 0.15;
+    $('#ph-psummary').innerHTML = (phDoneN === PS.length ? 'All Phrases steps done.' : `${phDoneN} of ${PS.length} steps done. Now on step ${phIdx(phCur) + 1}: <b>${esc(phCur.title)}</b>. Click a step to practise it.`)
+      + (M.fn ? ` Sentences met for the first time: <b>${pct(M.fc, M.fn)}</b> right (${M.fn}); met before: <b>${pct(M.rc, M.rn)}</b> (${M.rn}).` : '')
+      + (gap ? ' <span class="warn">Much better on sentences you have seen: you may be remembering them rather than applying the rule.</span>' : '');
+    $('#ph-strip').innerHTML = PS.map((st, i) => { const pr = phProgress(st), m = ph().m[st.id];
+      return `<button class="rs ${st.id === phCur.id ? 'cur' : ''}" data-prstep="${st.id}" title="${i + 1}. ${esc(st.title)} (~${st.lvl}): ${pr.done ? 'done' : `${pr.right} of last ${pr.n} right`}${m ? ` · first time ${pct(m.fc, m.fn)}, seen before ${pct(m.rc, m.rn)}` : ''}"
         style="background:${pr.frac ? heat(pr.frac) : 'var(--surface2)'};color:${pr.frac > .55 ? '#fff' : 'inherit'}">${pr.done ? '✓' : i + 1}</button>`; }).join('');
 
     // level × tense: mastered forms out of all forms
@@ -902,8 +1172,9 @@
       : '<li class="muted" style="list-style:none;margin-left:-1.2rem">No misses yet.</li>';
   }
   $('#view-progress').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-v],[data-glevel],[data-goref],[data-rstep]'); if (!b) return;
+    const b = e.target.closest('[data-v],[data-glevel],[data-goref],[data-rstep],[data-prstep]'); if (!b) return;
     e.preventDefault();
+    if (b.dataset.prstep) { selectPhStep(b.dataset.prstep); pq = null; show('phrases'); return; }
     if (b.dataset.rstep) { S.mode = 'roadmap'; selectStep(b.dataset.rstep); saveS(); renderSettings(); show('drill'); nextQ(); return; }
     if (b.dataset.goref) { refVerb = b.dataset.goref; show('ref'); return; }
     if (b.dataset.glevel !== undefined) {
@@ -928,7 +1199,7 @@
       const np = d.progress || d;
       if (typeof np.items !== 'object') throw new Error('bad file');
       if (!confirm('Replace the current progress with the imported file?')) return;
-      P = { items: np.items || {}, days: np.days || {} }; saveP();
+      P = { items: np.items || {}, days: np.days || {}, ph: np.ph || undefined }; saveP();
       if (d.settings && typeof d.settings === 'object') { Object.assign(S, d.settings); saveS(); renderSettings(); }
       renderProgress();
     } catch { alert('That file does not look like a Conjugaison backup.'); }
@@ -1036,6 +1307,7 @@
   let current = null;
   function show(view) {
     if (current === 'drill' && view !== 'drill') cancelAuto();
+    if (current === 'phrases' && view !== 'phrases') cancelPAuto();
     current = view;
     document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
     document.querySelectorAll('.view').forEach((s) => s.classList.toggle('active', s.id === 'view-' + view));
@@ -1043,6 +1315,7 @@
     renderBanner();
     if (view === 'drill') (answered || !cur ? nextQ() : $('#d-input').focus());
     if (view === 'table' && !tab) newTableau();
+    if (view === 'phrases') { if (pAnswered || !pq || pq.inst.frame.step !== S.phStep && !pq.review) nextP(); else { renderPhRoad(); $('#p-form input')?.focus(); } }
     if (view === 'ref') { renderRef(); renderBrowse(); }
     if (view === 'progress') renderProgress();
     if (view === 'settings') renderSettingsPage();
@@ -1055,5 +1328,5 @@
   if (!localStorage.getItem(LS_S)) $('#settings').open = true;
   const initial = location.hash.slice(1);
   keyHints();
-  show(['drill', 'table', 'ref', 'progress', 'settings'].includes(initial) ? initial : 'drill');
+  show(['drill', 'table', 'phrases', 'ref', 'progress', 'settings'].includes(initial) ? initial : 'drill');
 })();

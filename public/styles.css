@@ -294,3 +294,26 @@ table.shortcuts kbd { margin: 0; font-size: .75rem; }
 .badge.t-subji { background: #e2ebee; color: #2f4d59; }
 .badge.t-pqps { background: #f0e2ec; color: #5a3350; }
 .chip-sep { flex-basis: 100%; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-top: .3rem; }
+
+/* phrases */
+.sentence { font-family: Georgia, serif; font-size: 1.45rem; line-height: 2.2; }
+.sentence .blank { white-space: normal; }
+.sentence .answer { flex: none; display: inline-block; font-size: inherit; padding: 0 .15rem; min-width: 0; vertical-align: baseline; }
+.sentence .hint { font: .78rem system-ui, sans-serif; color: var(--muted); margin-left: .25rem; }
+.sentence .fix { font-size: .95rem; color: var(--good); margin-left: .3rem; white-space: nowrap; }
+.cue { text-decoration: underline; text-decoration-color: var(--blue); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.feedback .diag { margin-top: .35rem; color: var(--red); }
+.feedback .full.alt { font-size: 1.05rem; }
+.feedback .full b { color: var(--ink); }
+.ph-links { display: block; margin-top: .35rem; }
+.ph-links a { color: var(--blue); }
+#ph-list .lvl-badge { font-size: .62rem; padding: .05rem .35rem; justify-self: start; }
+#ph-list button { grid-template-columns: 1.6rem 2.6rem 1fr 5rem; }
+.warn { color: var(--warn); }
+@media (max-width: 640px) {
+  .sentence { font-size: 1.2rem; line-height: 2.1; }
+  .sentence .hint { font-size: .7rem; }
+  #ph-list button { grid-template-columns: 1.3rem 2.2rem 1fr 2.5rem; }
+}
+@media (max-width: 640px) { .tabs { gap: 0; } .tabs button { padding: .4rem .45rem; font-size: .82rem; } }
+@media (max-width: 380px) { .tabs button { padding: .4rem .35rem; font-size: .78rem; } }
