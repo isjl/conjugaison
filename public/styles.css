@@ -239,3 +239,13 @@ table.shortcuts kbd { margin: 0; font-size: .75rem; }
 }
 .review-tag { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--warn);
   border: 1px solid currentColor; border-radius: 999px; padding: .1rem .45rem; }
+
+.tip-toggle { margin-left: auto; border: 0; background: none; color: var(--blue); cursor: pointer; font-size: .82rem; padding: .1rem .2rem; }
+.picker { position: absolute; z-index: 30; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.18); opacity: 0; transition: opacity .12s .12s; }
+.picker.shown { opacity: 1; }
+.picker button { border: 0; background: none; color: var(--ink); font: 1.15rem Georgia, serif; min-width: 2rem; height: 2.2rem; border-radius: 7px;
+  cursor: pointer; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0 .25rem; }
+.picker button small { font: .6rem ui-monospace, Menlo, monospace; color: var(--muted); min-height: .6rem; margin-top: 2px; }
+.picker button.on { background: var(--blue); color: #fff; } .picker button.on small { color: rgba(255,255,255,.8); }
+.picker .pk-hint { font-size: .7rem; color: var(--muted); padding: 0 .4rem; white-space: nowrap; }

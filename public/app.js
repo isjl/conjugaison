@@ -21,7 +21,7 @@
   const S = Object.assign({
     mode: 'roadmap', step: Roadmap.STEPS[0].id, review: true, levels: [0], cats: Object.keys(E.CATS), pron: true,
     list: [...KEY13], tenses: E.TENSES.map((t) => t.id), strict: true,
-    revealOnEmpty: true, autoAccept: true, showTable: true, nextDelay: 0,
+    revealOnEmpty: true, autoAccept: true, accentPicker: true, showTip: true, showTable: true, nextDelay: 0,
     autoSpeak: true, voice: '', rate: 0.9,
   }, load(LS_S, {}));
   const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -150,8 +150,9 @@
     b.innerHTML = `<div class="rb-top"><span class="muted small">Step ${stepIdx(s) + 1} of ${RM.length}</span>
         <span class="badge t-${s.t}">${E.TENSE[s.t].name}</span> <b>${esc(s.title)}</b>
         <span class="pbar" title="${pr.solid} of ${pr.n} forms solid"><i style="width:${Math.round(100 * pr.frac)}%"></i></span>
-        <span class="small muted">${pr.solid}/${pr.n} solid${pr.done ? ' ✓' : ''}</span></div>
-      <div class="small rb-tip">${esc(s.tip)}${like.length ? ` <span class="muted">Same pattern: ${like.map(esc).join(', ')}…</span>` : ''}</div>`;
+        <span class="small muted">${pr.solid}/${pr.n} solid${pr.done ? ' ✓' : ''}</span>
+        <button type="button" class="tip-toggle" id="tip-toggle" aria-expanded="${!!S.showTip}">${S.showTip ? 'Hide tip' : 'Show tip'}</button></div>
+      ${S.showTip ? `<div class="small rb-tip">${esc(s.tip)}${like.length ? ` <span class="muted">Same pattern: ${like.map(esc).join(', ')}…</span>` : ''}</div>` : ''}`;
   }
 
   // ---------- selection ----------
@@ -224,6 +225,11 @@
     settingsChanged();
     return true;
   }
+  $('#road-banner').addEventListener('click', (e) => {
+    if (!e.target.closest('#tip-toggle')) return;
+    S.showTip = !S.showTip; saveS(); renderBanner();
+    (current === 'drill' ? $('#d-input') : $('#t-form input'))?.focus();
+  });
   $('#road-review').addEventListener('change', (e) => { S.review = e.target.checked; saveS(); });
   $('#list-add').addEventListener('change', (e) => { if (addToList(e.target.value.trim())) e.target.value = ''; });
   $('#list-add').addEventListener('keydown', (e) => {
@@ -239,6 +245,7 @@
     const s0 = inp.selectionStart ?? inp.value.length, en = inp.selectionEnd ?? s0;
     inp.value = inp.value.slice(0, s0) + ch + inp.value.slice(en);
     inp.setSelectionRange(s0 + 1, s0 + 1); inp.focus();
+    inp.dispatchEvent(new Event('input', { bubbles: true }));   // lets auto-accept see it
   }
   document.querySelectorAll('.accents').forEach((el) => {
     el.innerHTML = ACC.map((c, i) => `<button type="button" data-ch="${c}" tabindex="-1" title="${MOD}${DIGIT(i)}">${c}<kbd>${MOD}${DIGIT(i)}</kbd></button>`).join('');
@@ -246,6 +253,64 @@
     el.addEventListener('click', (e) => { const b = e.target.closest('[data-ch]'); if (b) insertAccent(b.dataset.ch); });
   });
   document.addEventListener('focusin', (e) => { if (e.target.classList?.contains('answer')) lastInput = e.target; });
+
+  // ---------- accent picker: type a base letter, then ↓/↑ (or a digit) turns it into an accented one ----------
+  // Digits never occur in answers, so 1…4 right after a vowel can safely pick an accent.
+  const VARIANTS = { a: ['à', 'â'], c: ['ç'], e: ['é', 'è', 'ê', 'ë'], i: ['î', 'ï'], o: ['ô'], u: ['ù', 'û', 'ü'] };
+  const BASE = {}; for (const [b, vs] of Object.entries(VARIANTS)) for (const v of vs) BASE[v] = b;
+  const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const pk = { inp: null, base: '', sel: -1 };          // sel -1 = plain letter
+  const pickEl = document.createElement('div'); pickEl.className = 'picker'; pickEl.hidden = true; document.body.append(pickEl);
+  const measure = document.createElement('canvas').getContext('2d');
+  function pickerClose() { pk.inp = null; pickEl.hidden = true; pickEl.classList.remove('shown'); }
+  function pickerOpen(inp, base, sel) {
+    pk.inp = inp; pk.base = base; pk.sel = sel;
+    const opts = [base, ...VARIANTS[base]];
+    pickEl.innerHTML = opts.map((c, i) => `<button type="button" tabindex="-1" data-pi="${i - 1}" class="${i - 1 === sel ? 'on' : ''}">${c}<small>${i ? i : ''}</small></button>`).join('')
+      + `<span class="pk-hint">↓↑ or 1–${opts.length - 1}</span>`;
+    // place it under the caret
+    const cs = getComputedStyle(inp), r = inp.getBoundingClientRect();
+    measure.font = `${cs.fontSize} ${cs.fontFamily}`;
+    const x = r.left + parseFloat(cs.paddingLeft) + measure.measureText(inp.value.slice(0, inp.selectionStart)).width - inp.scrollLeft;
+    pickEl.style.left = Math.max(4, Math.min(window.innerWidth - 220, x - 18)) + window.scrollX + 'px';
+    pickEl.style.top = r.bottom + window.scrollY + 6 + 'px';
+    if (pickEl.hidden) { pickEl.hidden = false; requestAnimationFrame(() => pickEl.classList.add('shown')); }
+  }
+  // Replace the letter before the caret by variant `sel` (-1 = the plain letter).
+  function pickerSet(sel) {
+    const inp = pk.inp, at = inp.selectionStart;
+    const ch = sel < 0 ? pk.base : VARIANTS[pk.base][sel];
+    inp.value = inp.value.slice(0, at - 1) + ch + inp.value.slice(at);
+    inp.setSelectionRange(at, at);
+    pk.sel = sel;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));   // lets auto-accept see it
+  }
+  document.addEventListener('input', (e) => {
+    const inp = e.target;
+    if (!inp.classList?.contains('answer')) return;
+    if (pk.inp === inp && !e.inputType) { if (!inp.readOnly && document.activeElement === inp) pickerOpen(inp, pk.base, pk.sel); else pickerClose(); return; }
+    const ch = (e.data || '').toLowerCase();
+    if (S.accentPicker && !TOUCH && e.inputType === 'insertText' && ch.length === 1 && VARIANTS[ch] && inp.selectionStart === inp.selectionEnd) pickerOpen(inp, ch, -1);
+    else pickerClose();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!pk.inp || e.target !== pk.inp) return;
+    if (pk.inp.readOnly) { pickerClose(); return; }
+    const n = VARIANTS[pk.base].length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = e.key === 'ArrowDown' ? (pk.sel + 2) % (n + 1) - 1 : (pk.sel + n + 1) % (n + 1) - 1;
+      pickerSet(next);
+    } else if (/^[1-9]$/.test(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey && +e.key <= n) {
+      e.preventDefault(); pickerSet(+e.key - 1); pickerClose();
+    } else if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation(); pickerClose();      // don't also skip the question
+    } else if (!['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) pickerClose();
+  }, true);
+  pickEl.addEventListener('mousedown', (e) => e.preventDefault());
+  pickEl.addEventListener('click', (e) => { const b = e.target.closest('[data-pi]'); if (b && pk.inp) { pickerSet(+b.dataset.pi); pickerClose(); } });
+  document.addEventListener('focusout', (e) => { if (e.target === pk.inp) pickerClose(); });
+  window.addEventListener('scroll', pickerClose, { passive: true });
 
   // ---------- keyboard ----------
   const VIEW_KEYS = { KeyP: 'drill', KeyT: 'table', KeyV: 'ref', KeyR: 'progress', KeyS: 'settings' };
@@ -272,13 +337,14 @@
   });
   function keyHints() {
     const k = (x) => `<kbd>${x}</kbd>`;
-    $('#d-keys').innerHTML = `${k('↵')} check / next · ${S.revealOnEmpty ? k('↵') + ' on empty: reveal · ' : ''}${k('Esc')} skip · ${k(MOD + 'Z')} undo · ${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen · ${k(MOD + 'P')} ${k(MOD + 'T')} ${k(MOD + 'V')} ${k(MOD + 'R')} ${k(MOD + 'S')} tabs`;
-    $('#t-keys').innerHTML = `${k('↵')} next field / check · ${k('Esc')} new table · ${k(MOD + 'Z')} undo · ${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen`;
+    $('#d-keys').innerHTML = `${k('↵')} check / next · ${S.revealOnEmpty ? k('↵') + ' on empty: reveal · ' : ''}${k('Esc')} skip · ${k(MOD + 'Z')} undo · ${S.accentPicker ? `after a/c/e/i/o/u: ${k('↓')} or ${k('1')}–${k('4')} accent · ` : ''}${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen · ${k(MOD + 'P')} ${k(MOD + 'T')} ${k(MOD + 'V')} ${k(MOD + 'R')} ${k(MOD + 'S')} tabs`;
+    $('#t-keys').innerHTML = `${k('↵')} next field / check · ${k('Esc')} new table · ${k(MOD + 'Z')} undo · ${S.accentPicker ? `after a/c/e/i/o/u: ${k('↓')} or ${k('1')}–${k('4')} accent · ` : ''}${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen`;
     $('#giveup-key').hidden = !S.revealOnEmpty;
     const rows = [
       ['↵ Enter', 'Check the answer · next question · next field (Tableau)'],
       ['↵ on an empty answer', 'Reveal the answer, like “Je ne sais pas” (can be turned off above)'],
       ['Esc', 'Pratique: skip the question (no penalty), or stop the countdown to the next question · Tableau: new table'],
+      ['↓ / ↑ right after a, c, e, i, o, u', 'Turn the letter you just typed into an accented one: e → é → è → ê → ë (1, 2, 3, 4 pick one directly). Just keep typing to keep the plain letter.'],
       [`${MOD}1 … ${MOD}0`, ACC.map((c, i) => `${DIGIT(i)} ${c}`).join(' · ') + ' (add Shift for capitals)'],
       [`${MOD}Z`, 'Undo the last answer (or skip): the question comes back with what you typed, and its score is taken back'],
       [`${MOD}L`, 'Listen to the answer again'],
