@@ -21,12 +21,13 @@
   const S = Object.assign({
     mode: 'level', levels: [0], cats: Object.keys(E.CATS), pron: true,
     list: [...KEY13], tenses: E.TENSES.map((t) => t.id), strict: true,
-    revealOnEmpty: true, showTable: true, autoNext: 0, autoNextWrong: false,
+    revealOnEmpty: true, autoAccept: true, showTable: true, nextDelay: 2,
     autoSpeak: true, voice: '', rate: 0.9,
   }, load(LS_S, {}));
   const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const MOD = IS_MAC ? '⌥' : 'Alt+';
   document.querySelectorAll('kbd[data-k]').forEach((k) => { k.textContent = MOD + k.dataset.k; });
+  document.querySelectorAll('.modkey').forEach((k) => { k.textContent = MOD; });
   S.list = S.list.filter((i) => E.verb(i));
   const saveP = () => localStorage.setItem(LS_P, JSON.stringify(P));
   const saveS = () => localStorage.setItem(LS_S, JSON.stringify(S));
@@ -53,7 +54,8 @@
 
   // ---------- progress ----------
   function record(k, ok) {
-    const it = P.items[k] || { b: 0, c: 0, w: 0, t: 0 };
+    const prev = P.items[k] ? { ...P.items[k] } : null;
+    const it = prev ? { ...prev } : { b: 0, c: 0, w: 0, t: 0 };
     if (ok) { it.c++; it.b = Math.min(MAX_BOX, it.b + 1); } else { it.w++; it.b = 0; }
     it.t = Date.now();
     P.items[k] = it;
@@ -61,6 +63,13 @@
     P.days[d] ||= { n: 0, c: 0 };
     P.days[d].n++; if (ok) P.days[d].c++;
     saveP();
+    return { k, prev, d, ok };
+  }
+  // Take back what record() did (for Undo).
+  function unrecord(r) {
+    if (r.prev) P.items[r.k] = r.prev; else delete P.items[r.k];
+    const dd = P.days[r.d];
+    if (dd) { dd.n--; if (r.ok) dd.c--; if (dd.n <= 0) delete P.days[r.d]; }
   }
   function cellMastery(vi, t) {
     const v = E.verb(vi), ps = E.persons(v, t);
@@ -170,24 +179,26 @@
       }
       if (VIEW_KEYS[e.code]) { e.preventDefault(); show(VIEW_KEYS[e.code]); return; }
       if (e.code === 'KeyL') { e.preventDefault(); listen(); return; }
+      if (e.code === 'KeyZ') { e.preventDefault(); if (current === 'drill') undoDrill(); else if (current === 'table') undoTableau(); return; }
     }
     if (e.key === 'Escape') {
       if (current === 'drill') { e.preventDefault(); if (answered) { if (autoTimer) cancelAuto(); else nextQ(); } else skipQ(); }
       else if (current === 'table') { e.preventDefault(); newTableau(); }
       return;
     }
-    if (e.key === 'Enter' && current === 'drill' && answered && document.activeElement !== $('#d-check')) { e.preventDefault(); nextQ(); }
+    if (e.key === 'Enter' && current === 'drill' && answered && !document.activeElement?.closest?.('button')) { e.preventDefault(); nextQ(); }
   });
   function keyHints() {
     const k = (x) => `<kbd>${x}</kbd>`;
-    $('#d-keys').innerHTML = `${k('↵')} check / next · ${S.revealOnEmpty ? k('↵') + ' on empty: reveal · ' : ''}${k('Esc')} skip · ${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen · ${k(MOD + 'P')} ${k(MOD + 'T')} ${k(MOD + 'V')} ${k(MOD + 'R')} ${k(MOD + 'S')} tabs`;
-    $('#t-keys').innerHTML = `${k('↵')} next field / check · ${k('Esc')} new table · ${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen`;
+    $('#d-keys').innerHTML = `${k('↵')} check / next · ${S.revealOnEmpty ? k('↵') + ' on empty: reveal · ' : ''}${k('Esc')} skip · ${k(MOD + 'Z')} undo · ${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen · ${k(MOD + 'P')} ${k(MOD + 'T')} ${k(MOD + 'V')} ${k(MOD + 'R')} ${k(MOD + 'S')} tabs`;
+    $('#t-keys').innerHTML = `${k('↵')} next field / check · ${k('Esc')} new table · ${k(MOD + 'Z')} undo · ${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen`;
     $('#giveup-key').hidden = !S.revealOnEmpty;
     const rows = [
       ['↵ Enter', 'Check the answer · next question · next field (Tableau)'],
       ['↵ on an empty answer', 'Reveal the answer, like “Je ne sais pas” (can be turned off above)'],
-      ['Esc', 'Pratique: skip the question (no penalty), or stop the auto-next countdown · Tableau: new table'],
+      ['Esc', 'Pratique: skip the question (no penalty), or stop the countdown to the next question · Tableau: new table'],
       [`${MOD}1 … ${MOD}0`, ACC.map((c, i) => `${DIGIT(i)} ${c}`).join(' · ') + ' (add Shift for capitals)'],
+      [`${MOD}Z`, 'Undo the last answer (or skip): the question comes back with what you typed, and its score is taken back'],
       [`${MOD}L`, 'Listen to the answer again'],
       [`${MOD}P · ${MOD}T · ${MOD}V · ${MOD}R · ${MOD}S`, 'Pratique · Tableau · Verbes · Progrès · Réglages'],
     ];
@@ -200,8 +211,9 @@
   function loadVoices() {
     if (!canSpeak) return;
     frVoices = speechSynthesis.getVoices().filter((v) => /^fr\b/i.test(v.lang.replace('_', '-')));
-    // Natural-sounding voices first; Apple's novelty voices (Eddy, Grandma, Rocko…) last.
-    const score = (v) => (/thomas|amélie|amelie|audrey|aurélie|google|denise|henri|eloise|vivienne|remy|rémy|julie|paul|hortense|natural|premium|enhanced/i.test(v.name) ? 4 : 0)
+    // Google français (Chrome on every OS) first, then other natural-sounding voices;
+    // Apple's novelty voices (Eddy, Grandma, Rocko…) last.
+    const score = (v) => (/^google/i.test(v.name) ? 10 : 0) + (/thomas|amélie|amelie|audrey|aurélie|google|denise|henri|eloise|vivienne|remy|rémy|julie|paul|hortense|natural|premium|enhanced/i.test(v.name) ? 4 : 0)
       - (/eddy|flo|grandma|grandpa|jacques|reed|rocko|sandy|shelley/i.test(v.name) ? 4 : 0) + (v.lang === 'fr-FR' ? 1 : 0);
     frVoices.sort((a, b) => score(b) - score(a));
     const sel = $('#voice');
@@ -309,36 +321,70 @@
     return pick;
   }
 
-  let autoTimer = null;
+  // ---------- undo (one stack per mode) ----------
+  const undos = { drill: [], table: [] };
+  function pushUndo(mode, e) { undos[mode].push(e); if (undos[mode].length > 30) undos[mode].shift(); updUndo(); }
+  function updUndo() { $('#d-undo').hidden = !undos.drill.length; $('#t-undo').hidden = !undos.table.length; }
+  const updScore = () => { $('#s-score').textContent = `${sess.c} / ${sess.n}`; $('#s-streak').textContent = sess.streak; };
+
+  let autoTimer = null, freshUntil = 0, lastAns = '';
   function cancelAuto() {
     if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
     if (answered) $('#d-check').innerHTML = 'Suivant → <kbd>↵</kbd>';
   }
   function startAuto(seconds) {
-    let left = seconds;
-    const label = () => { $('#d-check').innerHTML = `Suivant → <span class="count">${left}</span> <kbd>↵</kbd>`; };
+    if (seconds <= 0) { nextQ(true); return; }
+    const end = Date.now() + seconds * 1000;
+    const label = () => { $('#d-check').innerHTML = `Suivant → <span class="count">${Math.max(1, Math.ceil((end - Date.now()) / 1000))}</span> <kbd>↵</kbd>`; };
     label();
     autoTimer = setInterval(() => {
-      left--;
-      if (left <= 0) { cancelAuto(); if (current === 'drill' && answered) nextQ(); } else label();
-    }, 1000);
+      if (Date.now() >= end) { cancelAuto(); if (current === 'drill' && answered) nextQ(true); } else label();
+    }, 100);
   }
   $('#view-drill').addEventListener('mousedown', (e) => { if (autoTimer && !e.target.closest('#d-check')) cancelAuto(); });
 
-  function nextQ() {
-    cancelAuto();
-    if (canSpeak) speechSynthesis.cancel();
-    cur = pickItem(); answered = false;
+  function renderQuestion(value = '') {
     const inp = $('#d-input');
-    if (!cur) { $('#d-pron').textContent = ''; $('#d-feedback').textContent = 'Nothing to practise: pick at least one verb in the settings above.'; return; }
     setMeta('d', cur.v, cur.t);
     $('#d-pron').textContent = E.pronoun(cur.v, cur.t, cur.p);
-    inp.value = ''; inp.className = 'answer'; inp.readOnly = false;
+    inp.value = value; inp.className = 'answer'; inp.readOnly = false;
     $('#d-feedback').innerHTML = '';
     $('#d-check').innerHTML = 'Vérifier <kbd>↵</kbd>'; $('#d-giveup').hidden = false; $('#d-skip').hidden = false; $('#d-listen').hidden = true;
-    inp.focus();
+    inp.focus(); inp.setSelectionRange(value.length, value.length);
   }
-  function skipQ() { if (cur && !answered) nextQ(); }
+  // auto: called by the countdown; keeps the answer's audio playing and ignores a stray Enter right after.
+  function nextQ(auto) {
+    cancelAuto();
+    if (canSpeak && !auto) speechSynthesis.cancel();
+    $('#d-prev').innerHTML = answered && lastAns ? lastAns : '';
+    cur = pickItem(); answered = false;
+    if (!cur) { $('#d-pron').textContent = ''; $('#d-feedback').textContent = 'Nothing to practise: pick at least one verb in the settings above.'; return; }
+    if (auto) freshUntil = Date.now() + 800;
+    renderQuestion();
+  }
+  function skipQ() {
+    if (!cur || answered) return;
+    pushUndo('drill', { item: cur, value: $('#d-input').value, recs: [], sess: { ...sess } });
+    lastAns = ''; nextQ();
+  }
+  function undoDrill() {
+    const e = undos.drill.pop(); if (!e) return;
+    cancelAuto(); if (canSpeak) speechSynthesis.cancel();
+    e.recs.forEach(unrecord); saveP();
+    Object.assign(sess, e.sess); updScore();
+    cur = e.item; answered = false;
+    $('#d-prev').innerHTML = '';
+    renderQuestion(e.value);
+    updUndo();
+  }
+
+  // The other forms of the tense on one line; the asked person in bold, each form clickable to hear it.
+  function conjLine(v, t, hl) {
+    return `<div class="line">${E.persons(v, t).map((p) => {
+      const f = E.full(v, t, p, E.conj(v, t, p).disp);
+      return `<span class="form${p === hl ? ' hl' : ''}" data-say="${esc(v.i)}|${t}|${p}" title="Listen">${esc(f)}</span>`;
+    }).join('<span class="sep">·</span>')} <a href="#" data-open-ref="${esc(v.i)}">all tenses →</a></div>`;
+  }
 
   function checkDrill(giveUp) {
     if (!cur) return;
@@ -346,32 +392,47 @@
     const inp = $('#d-input');
     const c = E.conj(cur.v, cur.t, cur.p);
     let g = giveUp ? 'no' : grade(inp.value, c.acc);
-    if (g === 'empty') { if (!S.revealOnEmpty) { inp.focus(); return; } g = 'no'; giveUp = true; }
+    if (g === 'empty') {
+      if (!S.revealOnEmpty || Date.now() < freshUntil) { inp.focus(); return; }
+      g = 'no'; giveUp = true;
+    }
     const ok = g === 'ok' || (g === 'accent' && !S.strict);
-    record(cur.k, ok);
+    const before = { ...sess };
+    const r = record(cur.k, ok);
+    pushUndo('drill', { item: cur, value: inp.value, recs: [r], sess: before });
     sess.n++; if (ok) { sess.c++; sess.streak++; } else sess.streak = 0;
-    $('#s-score').textContent = `${sess.c} / ${sess.n}`; $('#s-streak').textContent = sess.streak;
+    updScore();
     inp.className = 'answer ' + (ok ? 'ok' : 'bad'); inp.readOnly = true;
     let verdict;
     if (g === 'ok') verdict = `<span class="verdict ok">✓ Correct</span>`;
     else if (g === 'accent') verdict = `<span class="verdict warn">${ok ? '✓ Almost:' : '✗ Check the accents:'}</span>`;
     else verdict = `<span class="verdict bad">${giveUp ? 'Answer:' : '✗ Not quite:'}</span>`;
-    $('#d-feedback').innerHTML = `${verdict} <span class="full">${esc(E.full(cur.v, cur.t, cur.p, c.disp))}</span>
+    const fullForm = E.full(cur.v, cur.t, cur.p, c.disp);
+    lastAns = `<span class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'}</span> ${esc(fullForm)} <span class="muted">· ${esc(cur.v.i)}, ${esc(E.TENSE[cur.t].name.toLowerCase())}</span>`;
+    $('#d-prev').innerHTML = '';
+    $('#d-feedback').innerHTML = `${verdict} <span class="full">${esc(fullForm)}</span>
       <span class="muted small"> · level ${P.items[cur.k].b}/${MAX_BOX}</span>
       ${g === 'ok' ? '' : explain(cur.v, cur.t)}
-      ${S.showTable ? `<div class="after"><div class="after-head"><span class="badge t-${cur.t}">${E.TENSE[cur.t].name}</span> <b>${esc(cur.v.i)}</b>
-        <a href="#" class="muted small" data-open-ref="${esc(cur.v.i)}">all tenses →</a></div>${conjTable(cur.v, cur.t, cur.p)}</div>` : ''}
+      ${S.showTable ? conjLine(cur.v, cur.t, cur.p) : ''}
       ${dictLinks(cur.v)}`;
     $('#d-check').innerHTML = 'Suivant → <kbd>↵</kbd>'; $('#d-giveup').hidden = true; $('#d-skip').hidden = true; $('#d-listen').hidden = !canSpeak;
     answered = true;
     $('#d-check').focus();
     if (S.autoSpeak) speak(spoken(cur.v, cur.t, cur.p));
-    if (S.autoNext > 0 && (ok || S.autoNextWrong)) startAuto(S.autoNext);
+    // After a correct answer move on by itself (if set); after a mistake wait for Enter.
+    if (ok && S.nextDelay >= 0) startAuto(S.nextDelay);
   }
   $('#d-form').addEventListener('submit', (e) => { e.preventDefault(); checkDrill(false); });
+  // Accept as soon as the typed answer is exactly right: no Enter needed.
+  $('#d-input').addEventListener('input', (e) => {
+    if (!S.autoAccept || answered || !cur || e.isComposing) return;
+    const c = E.conj(cur.v, cur.t, cur.p);
+    if (grade(e.target.value, c.acc) === 'ok') checkDrill(false);
+  });
   $('#d-check').addEventListener('click', () => checkDrill(false));
   $('#d-giveup').addEventListener('click', () => checkDrill(true));
   $('#d-skip').addEventListener('click', skipQ);
+  $('#d-undo').addEventListener('click', undoDrill);
   $('#d-listen').addEventListener('click', listen);
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-open-ref]'); if (!a) return;
@@ -406,8 +467,7 @@
     const all = verbs.flatMap((v) => tenses.filter((t) => E.persons(v, t).length).map((t) => ({ v, t })));
     return all.length ? rand(all) : null;
   }
-  function newTableau(vi, t) {
-    tab = vi ? { v: E.verb(vi), t } : pickTableau();
+  function renderTableau() {
     tabChecked = false;
     if (!tab) { $('#t-form').innerHTML = ''; $('#t-feedback').textContent = 'Nothing to practise: pick at least one verb in the settings above.'; return; }
     setMeta('t', tab.v, tab.t);
@@ -418,26 +478,46 @@
     $('#t-feedback').innerHTML = '';
     $('#t-check').innerHTML = 'Vérifier <kbd>↵</kbd>'; $('#t-listen').hidden = true;
     if (canSpeak) speechSynthesis.cancel();
+  }
+  const tabValues = () => Object.fromEntries([...$('#t-form').querySelectorAll('input')].map((i) => [i.dataset.p, i.value]));
+  function newTableau(vi, t) {
+    // Leaving an unchecked table that has something typed in it can be undone too.
+    if (tab && !tabChecked && Object.values(tabValues()).some((x) => x.trim())) pushUndo('table', { tab, values: tabValues(), recs: [] });
+    tab = vi ? { v: E.verb(vi), t } : pickTableau();
+    renderTableau();
     $('#t-form input')?.focus();
+  }
+  function undoTableau() {
+    const e = undos.table.pop(); if (!e) return;
+    e.recs.forEach(unrecord); saveP();
+    tab = e.tab; renderTableau();
+    const inputs = [...$('#t-form').querySelectorAll('input')];
+    inputs.forEach((i) => { i.value = e.values[i.dataset.p] ?? ''; });
+    const target = inputs.find((i) => e.wrong?.includes(+i.dataset.p)) || inputs.find((i) => !i.value) || inputs[inputs.length - 1];
+    target?.focus(); target?.setSelectionRange(target.value.length, target.value.length);
+    updUndo();
   }
   function checkTableau() {
     if (!tab) return;
     if (tabChecked) { newTableau(); return; }
     let right = 0; const inputs = $('#t-form').querySelectorAll('input');
+    const entry = { tab, values: tabValues(), recs: [], wrong: [] };
     inputs.forEach((inp) => {
       const p = +inp.dataset.p, c = E.conj(tab.v, tab.t, p);
       const g = grade(inp.value, c.acc);
       const ok = g === 'ok' || (g === 'accent' && !S.strict);
-      record(key(tab.v.i, tab.t, p), ok);
-      if (ok) right++;
+      entry.recs.push(record(key(tab.v.i, tab.t, p), ok));
+      if (ok) right++; else entry.wrong.push(p);
       inp.className = 'answer ' + (ok ? 'ok' : 'bad'); inp.readOnly = true;
       $(`[data-fix="${p}"]`).textContent = g === 'ok' ? '' : (g === 'accent' && !S.strict ? '≈ ' : '→ ') + c.disp;
     });
+    pushUndo('table', entry);
     const n = inputs.length;
     $('#t-feedback').innerHTML = `<span class="verdict ${right === n ? 'ok' : right >= n * 0.66 ? 'warn' : 'bad'}">${right}/${n} correct</span>
       ${right < n ? explain(tab.v, tab.t) : ''}${dictLinks(tab.v)}`;
     $('#t-check').innerHTML = 'Suivant → <kbd>↵</kbd>'; tabChecked = true; $('#t-listen').hidden = !canSpeak;
     $('#t-check').focus();
+    if (S.autoSpeak) listen();
   }
   $('#t-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -448,6 +528,7 @@
   $('#t-check').addEventListener('click', checkTableau);
   $('#t-next').addEventListener('click', () => newTableau());
   $('#t-listen').addEventListener('click', listen);
+  $('#t-undo').addEventListener('click', undoTableau);
 
   // ---------- verbs (reference + browse) ----------
   let refVerb = 'être';
@@ -621,7 +702,7 @@
   $('#view-settings').addEventListener('input', (e) => {
     const el = e.target, k = el.dataset.set;
     if (k) {
-      S[k] = el.type === 'checkbox' ? el.checked : (el.type === 'range' || k === 'autoNext') ? +el.value : el.value;
+      S[k] = el.type === 'checkbox' ? el.checked : (el.type === 'range' || k === 'nextDelay') ? +el.value : el.value;
       if (k === 'rate') $('#rate-val').textContent = S.rate.toFixed(2) + '×';
     } else if (el.id === 'voice') S.voice = el.value;
     saveS(); keyHints();

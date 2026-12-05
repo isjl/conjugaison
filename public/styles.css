@@ -162,9 +162,14 @@ kbd { display: inline-block; font: 600 .68rem/1 ui-monospace, SFMono-Regular, Me
 @media (hover: none) and (pointer: coarse) { kbd, .keys { display: none !important; } }
 
 /* table + links after an answer */
-.after { margin-top: .9rem; border-top: 1px solid var(--line); padding-top: .7rem; }
-.after-head { display: flex; gap: .5rem; align-items: center; margin-bottom: .3rem; }
-.after-head a { margin-left: auto; color: var(--blue); }
+.line { margin-top: .8rem; font-family: Georgia, serif; line-height: 1.7; color: var(--muted); }
+.line .form { cursor: pointer; white-space: nowrap; }
+.line .form:hover { color: var(--ink); text-decoration: underline dotted; }
+.line .form.hl { color: var(--ink); font-weight: 700; }
+.line .sep { margin: 0 .4rem; opacity: .6; }
+.line a { color: var(--blue); margin-left: .4rem; white-space: nowrap; font: .85rem ui-sans-serif, system-ui, sans-serif; }
+.prev { margin-top: .5rem; color: var(--muted); min-height: 1.3em; font-family: Georgia, serif; }
+.prev .ok { color: var(--good); font-weight: 700; } .prev .bad { color: var(--red); font-weight: 700; }
 table.conj { border-collapse: collapse; font-family: Georgia, serif; width: 100%; max-width: 30rem; }
 table.conj td { padding: .18rem .3rem; }
 table.conj td:first-child { color: var(--muted); width: 5.5rem; }
