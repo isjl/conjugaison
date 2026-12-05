@@ -96,7 +96,7 @@ h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; }
 .stat span { color: var(--muted); font-size: .85rem; }
 
 .heatmap { display: grid; grid-template-columns: minmax(6rem, 9rem) repeat(8, minmax(0, 1fr)); gap: 3px; font-size: .82rem; }
-.heatmap .h { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heatmap .h { overflow: hidden; font-size: .72rem; hyphens: auto; }
 .heatmap .c { overflow: hidden; padding: .45rem .1rem; }
 .heatmap .h { font-weight: 600; text-align: center; padding: .3rem; font-size: .78rem; }
 .heatmap .v { padding: .45rem .3rem; font-family: Georgia, serif; }
@@ -148,3 +148,45 @@ h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; }
 .credits { max-width: 860px; margin: 1rem auto 2rem; padding: 0 1.2rem; line-height: 1.5; }
 .credits a { color: inherit; }
 .heatmap .abbr { display: none; }
+
+/* keyboard hints */
+kbd { display: inline-block; font: 600 .68rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: .18rem .32rem; border-radius: 5px;
+  border: 1px solid var(--line); border-bottom-width: 2px; background: var(--surface2); color: var(--muted); vertical-align: middle; margin-left: .25rem; white-space: nowrap; }
+.primary kbd { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.35); color: inherit; }
+.tabs kbd { font-size: .6rem; padding: .12rem .25rem; opacity: .75; }
+.accents button { width: auto; min-width: 2.6rem; height: 2.6rem; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; font-size: 1.05rem; padding: 0 .3rem; }
+.accents button kbd { margin: 0; font-size: .58rem; padding: .05rem .2rem; border-bottom-width: 1px; }
+.keys { margin-top: .5rem; font-size: .82rem; color: var(--muted); line-height: 2; }
+.keys kbd { margin: 0 .1rem; }
+.count { display: inline-grid; place-items: center; min-width: 1.4rem; height: 1.4rem; border-radius: 50%; background: rgba(255,255,255,.25); font-variant-numeric: tabular-nums; }
+@media (hover: none) and (pointer: coarse) { kbd, .keys { display: none !important; } }
+
+/* table + links after an answer */
+.after { margin-top: .9rem; border-top: 1px solid var(--line); padding-top: .7rem; }
+.after-head { display: flex; gap: .5rem; align-items: center; margin-bottom: .3rem; }
+.after-head a { margin-left: auto; color: var(--blue); }
+table.conj { border-collapse: collapse; font-family: Georgia, serif; width: 100%; max-width: 30rem; }
+table.conj td { padding: .18rem .3rem; }
+table.conj td:first-child { color: var(--muted); width: 5.5rem; }
+table.conj td:last-child { width: 2rem; text-align: right; }
+table.conj tr.hl td { background: color-mix(in oklab, var(--blue) 16%, transparent); }
+table.conj tr.hl td:first-child { border-radius: 6px 0 0 6px; } table.conj tr.hl td:last-child { border-radius: 0 6px 6px 0; }
+.say { border: 0; background: none; cursor: pointer; opacity: .45; font-size: .85rem; padding: 0 .2rem; }
+.say:hover, tr:hover .say { opacity: 1; }
+.ref-grid table.conj td:first-child { width: 5rem; }
+.dicts { margin-top: .8rem; font-size: .85rem; display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center; }
+.dicts span { font-size: .7rem; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
+.dicts span:not(:first-child) { margin-left: .5rem; }
+.dicts a { color: var(--blue); }
+
+/* settings page */
+#view-settings h2.first { margin-top: .2rem; }
+#view-settings .toggle { margin-top: .5rem; }
+#view-settings select { padding: .25rem .5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.audio-row { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; margin-top: .7rem; font-size: .92rem; }
+.audio-row label { display: flex; gap: .4rem; align-items: center; }
+table.shortcuts { border-collapse: collapse; font-size: .92rem; }
+table.shortcuts td { padding: .4rem .8rem .4rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.shortcuts kbd { margin: 0; font-size: .75rem; }
+.tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 640px) { .top { padding: .6rem .7rem; } .tabs { width: 100%; justify-content: space-between; } .tabs button { padding: .4rem .55rem; font-size: .88rem; } }

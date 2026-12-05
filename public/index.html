@@ -12,10 +12,11 @@
   <header class="top">
     <div class="brand"><span class="logo">C</span> Conjugaison</div>
     <nav class="tabs" role="tablist">
-      <button data-view="drill" class="active">Pratique</button>
-      <button data-view="table">Tableau</button>
-      <button data-view="ref">Verbes</button>
-      <button data-view="progress">Progrès</button>
+      <button data-view="drill" class="active">Pratique <kbd data-k="P"></kbd></button>
+      <button data-view="table">Tableau <kbd data-k="T"></kbd></button>
+      <button data-view="ref">Verbes <kbd data-k="V"></kbd></button>
+      <button data-view="progress">Progrès <kbd data-k="R"></kbd></button>
+      <button data-view="settings" aria-label="Réglages" title="Réglages">⚙︎ <kbd data-k="S"></kbd></button>
     </nav>
   </header>
 
@@ -47,7 +48,6 @@
 
       <div class="row-label">Tenses</div>
       <div id="tense-chips" class="chips"></div>
-      <label class="toggle"><input type="checkbox" id="strict"> Strict accents (a missing accent counts as wrong)</label>
     </details>
     <datalist id="verb-names"></datalist>
 
@@ -65,12 +65,15 @@
         </form>
         <div class="accents"></div>
         <div class="actions">
-          <button id="d-check" class="primary">Vérifier</button>
-          <button id="d-skip" class="ghost">Je ne sais pas</button>
+          <button id="d-check" class="primary">Vérifier <kbd>↵</kbd></button>
+          <button id="d-giveup" class="ghost">Je ne sais pas <kbd id="giveup-key">↵ on empty</kbd></button>
+          <button id="d-skip" class="ghost">Passer <kbd>Esc</kbd></button>
+          <button id="d-listen" class="ghost" hidden>🔊 Écouter <kbd data-k="L"></kbd></button>
         </div>
         <div id="d-feedback" class="feedback" aria-live="polite"></div>
       </div>
-      <div class="session">This session: <b id="s-score">0 / 0</b> · streak <b id="s-streak">0</b> · <span class="muted">Enter to check, Enter again for the next question</span></div>
+      <div class="session">This session: <b id="s-score">0 / 0</b> · streak <b id="s-streak">0</b></div>
+      <div class="keys" id="d-keys"></div>
     </section>
 
     <!-- TABLEAU -->
@@ -84,11 +87,13 @@
         <form id="t-form" class="tableau" autocomplete="off"></form>
         <div class="accents"></div>
         <div class="actions">
-          <button id="t-check" class="primary">Vérifier</button>
-          <button id="t-next" class="ghost">Nouveau tableau</button>
+          <button id="t-check" class="primary">Vérifier <kbd>↵</kbd></button>
+          <button id="t-next" class="ghost">Nouveau tableau <kbd>Esc</kbd></button>
+          <button id="t-listen" class="ghost" hidden>🔊 Écouter <kbd data-k="L"></kbd></button>
         </div>
         <div id="t-feedback" class="feedback" aria-live="polite"></div>
       </div>
+      <div class="keys" id="t-keys"></div>
       <p class="muted small">Fill in every form of one verb in one tense. The app alternates between your weakest tables and new, frequent verbs. Click any verb or heatmap cell to practise its table.</p>
     </section>
 
@@ -105,6 +110,35 @@
       </div>
       <div id="browse-list" class="browse"></div>
       <button id="browse-more" class="ghost button" hidden>Show more</button>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view">
+      <h2 class="first">Answering</h2>
+      <label class="toggle"><input type="checkbox" data-set="strict"> Strict accents (a missing accent counts as wrong)</label>
+      <label class="toggle"><input type="checkbox" data-set="revealOnEmpty"> Pressing Enter on an empty answer reveals it (same as “Je ne sais pas”)</label>
+
+      <h2>After each answer (Pratique)</h2>
+      <label class="toggle"><input type="checkbox" data-set="showTable"> Show the verb’s whole table for that tense</label>
+      <label class="toggle">Go to the next question automatically after
+        <select data-set="autoNext">
+          <option value="0">never</option><option value="3">3 s</option><option value="5">5 s</option>
+          <option value="8">8 s</option><option value="10">10 s</option><option value="15">15 s</option>
+        </select></label>
+      <label class="toggle"><input type="checkbox" data-set="autoNextWrong"> …also after a mistake (otherwise only after correct answers)</label>
+      <p class="muted small">While the countdown runs, press Esc or click anywhere in the card to stop it.</p>
+
+      <h2>Audio</h2>
+      <label class="toggle"><input type="checkbox" data-set="autoSpeak"> Read the answer aloud after each check</label>
+      <div class="audio-row">
+        <label>Voice <select id="voice"></select></label>
+        <label>Speed <input type="range" min="0.6" max="1.3" step="0.05" data-set="rate"> <span id="rate-val"></span></label>
+        <button id="voice-test" class="ghost button">▶ Test</button>
+      </div>
+      <p class="muted small" id="voice-note">Uses your device’s built-in French voices, so quality varies. On a Mac, better voices (e.g. “Thomas” or “Amélie” premium) can be added in System Settings → Accessibility → Spoken Content → System voice → Manage voices.</p>
+
+      <h2>Keyboard shortcuts</h2>
+      <table class="shortcuts" id="shortcut-table"></table>
     </section>
 
     <!-- PROGRESS -->

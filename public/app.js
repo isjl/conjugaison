@@ -21,7 +21,12 @@
   const S = Object.assign({
     mode: 'level', levels: [0], cats: Object.keys(E.CATS), pron: true,
     list: [...KEY13], tenses: E.TENSES.map((t) => t.id), strict: true,
+    revealOnEmpty: true, showTable: true, autoNext: 0, autoNextWrong: false,
+    autoSpeak: true, voice: '', rate: 0.9,
   }, load(LS_S, {}));
+  const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const MOD = IS_MAC ? '⌥' : 'Alt+';
+  document.querySelectorAll('kbd[data-k]').forEach((k) => { k.textContent = MOD + k.dataset.k; });
   S.list = S.list.filter((i) => E.verb(i));
   const saveP = () => localStorage.setItem(LS_P, JSON.stringify(P));
   const saveS = () => localStorage.setItem(LS_S, JSON.stringify(S));
@@ -98,7 +103,6 @@
       ? S.list.map((i) => `<span class="chip on removable">${esc(i)}<button data-remove="${esc(i)}" aria-label="Remove ${esc(i)}">×</button></span>`).join('')
       : '<span class="muted small">Empty. Add verbs below.</span>';
     $('#tense-chips').innerHTML = E.TENSES.map((t) => `<button class="chip ${S.tenses.includes(t.id) ? 'on' : ''}" data-tense="${t.id}">${t.name}</button>`).join('');
-    $('#strict').checked = S.strict;
     const n = poolVerbs().length;
     $('#settings-summary').textContent = `· ${n.toLocaleString()} verb${n === 1 ? '' : 's'} × ${S.tenses.length} tense${S.tenses.length === 1 ? '' : 's'}`;
   }
@@ -134,23 +138,121 @@
   $('#list-add').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); if (addToList(e.target.value.trim())) e.target.value = ''; }
   });
-  $('#strict').addEventListener('change', (e) => { S.strict = e.target.checked; saveS(); });
 
-  // ---------- accent keys ----------
-  const ACC = ['é', 'è', 'ê', 'à', 'â', 'ç', 'î', 'ï', 'ô', 'û', 'ù', 'ë', 'œ'];
+  // ---------- accent keys (buttons + Alt/⌥ + 1…0) ----------
+  const ACC = ['é', 'è', 'ê', 'à', 'â', 'ç', 'î', 'ï', 'ô', 'û'];
+  const DIGIT = (i) => String((i + 1) % 10);
   let lastInput = null;
+  function insertAccent(ch, inp = lastInput) {
+    if (!inp || inp.readOnly || !document.body.contains(inp)) return;
+    const s0 = inp.selectionStart ?? inp.value.length, en = inp.selectionEnd ?? s0;
+    inp.value = inp.value.slice(0, s0) + ch + inp.value.slice(en);
+    inp.setSelectionRange(s0 + 1, s0 + 1); inp.focus();
+  }
   document.querySelectorAll('.accents').forEach((el) => {
-    el.innerHTML = ACC.map((c) => `<button type="button" data-ch="${c}" tabindex="-1">${c}</button>`).join('');
+    el.innerHTML = ACC.map((c, i) => `<button type="button" data-ch="${c}" tabindex="-1" title="${MOD}${DIGIT(i)}">${c}<kbd>${MOD}${DIGIT(i)}</kbd></button>`).join('');
     el.addEventListener('mousedown', (e) => e.preventDefault());
-    el.addEventListener('click', (e) => {
-      const ch = e.target.dataset.ch; const inp = lastInput;
-      if (!ch || !inp || inp.readOnly) return;
-      const s = inp.selectionStart ?? inp.value.length, en = inp.selectionEnd ?? s;
-      inp.value = inp.value.slice(0, s) + ch + inp.value.slice(en);
-      inp.setSelectionRange(s + 1, s + 1); inp.focus();
-    });
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-ch]'); if (b) insertAccent(b.dataset.ch); });
   });
   document.addEventListener('focusin', (e) => { if (e.target.classList?.contains('answer')) lastInput = e.target; });
+
+  // ---------- keyboard ----------
+  const VIEW_KEYS = { KeyP: 'drill', KeyT: 'table', KeyV: 'ref', KeyR: 'progress', KeyS: 'settings' };
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      const m = /^Digit(\d)$/.exec(e.code);
+      if (m) {
+        e.preventDefault();
+        const i = (+m[1] + 9) % 10;   // 1→0 … 0→9
+        const inp = document.activeElement?.classList?.contains('answer') ? document.activeElement : null;
+        if (inp) insertAccent(e.shiftKey ? ACC[i].toUpperCase() : ACC[i], inp);
+        return;
+      }
+      if (VIEW_KEYS[e.code]) { e.preventDefault(); show(VIEW_KEYS[e.code]); return; }
+      if (e.code === 'KeyL') { e.preventDefault(); listen(); return; }
+    }
+    if (e.key === 'Escape') {
+      if (current === 'drill') { e.preventDefault(); if (answered) { if (autoTimer) cancelAuto(); else nextQ(); } else skipQ(); }
+      else if (current === 'table') { e.preventDefault(); newTableau(); }
+      return;
+    }
+    if (e.key === 'Enter' && current === 'drill' && answered && document.activeElement !== $('#d-check')) { e.preventDefault(); nextQ(); }
+  });
+  function keyHints() {
+    const k = (x) => `<kbd>${x}</kbd>`;
+    $('#d-keys').innerHTML = `${k('↵')} check / next · ${S.revealOnEmpty ? k('↵') + ' on empty: reveal · ' : ''}${k('Esc')} skip · ${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen · ${k(MOD + 'P')} ${k(MOD + 'T')} ${k(MOD + 'V')} ${k(MOD + 'R')} ${k(MOD + 'S')} tabs`;
+    $('#t-keys').innerHTML = `${k('↵')} next field / check · ${k('Esc')} new table · ${k(MOD + '1')}…${k(MOD + '0')} accents · ${k(MOD + 'L')} listen`;
+    $('#giveup-key').hidden = !S.revealOnEmpty;
+    const rows = [
+      ['↵ Enter', 'Check the answer · next question · next field (Tableau)'],
+      ['↵ on an empty answer', 'Reveal the answer, like “Je ne sais pas” (can be turned off above)'],
+      ['Esc', 'Pratique: skip the question (no penalty), or stop the auto-next countdown · Tableau: new table'],
+      [`${MOD}1 … ${MOD}0`, ACC.map((c, i) => `${DIGIT(i)} ${c}`).join(' · ') + ' (add Shift for capitals)'],
+      [`${MOD}L`, 'Listen to the answer again'],
+      [`${MOD}P · ${MOD}T · ${MOD}V · ${MOD}R · ${MOD}S`, 'Pratique · Tableau · Verbes · Progrès · Réglages'],
+    ];
+    $('#shortcut-table').innerHTML = rows.map(([a, b]) => `<tr><td><kbd>${esc(a)}</kbd></td><td>${esc(b)}</td></tr>`).join('');
+  }
+
+  // ---------- audio (browser speech synthesis) ----------
+  const canSpeak = 'speechSynthesis' in window;
+  let frVoices = [];
+  function loadVoices() {
+    if (!canSpeak) return;
+    frVoices = speechSynthesis.getVoices().filter((v) => /^fr\b/i.test(v.lang.replace('_', '-')));
+    // Natural-sounding voices first; Apple's novelty voices (Eddy, Grandma, Rocko…) last.
+    const score = (v) => (/thomas|amélie|amelie|audrey|aurélie|google|denise|henri|eloise|vivienne|remy|rémy|julie|paul|hortense|natural|premium|enhanced/i.test(v.name) ? 4 : 0)
+      - (/eddy|flo|grandma|grandpa|jacques|reed|rocko|sandy|shelley/i.test(v.name) ? 4 : 0) + (v.lang === 'fr-FR' ? 1 : 0);
+    frVoices.sort((a, b) => score(b) - score(a));
+    const sel = $('#voice');
+    sel.innerHTML = frVoices.length
+      ? `<option value="">Automatic</option>` + frVoices.map((v) => `<option value="${esc(v.name)}" ${v.name === S.voice ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')
+      : `<option value="">No French voice found on this device</option>`;
+  }
+  if (canSpeak) { loadVoices(); speechSynthesis.addEventListener?.('voiceschanged', loadVoices); }
+  const sayable = (s) => s.replace(/ils\/elles/g, 'ils').replace(/il\/elle/g, 'il').replace(/[()]/g, '');
+  function speak(texts) {
+    if (!canSpeak) return;
+    speechSynthesis.cancel();
+    const voice = frVoices.find((v) => v.name === S.voice) || frVoices[0];
+    for (const t of [].concat(texts)) {
+      const u = new SpeechSynthesisUtterance(sayable(t));
+      u.lang = voice?.lang || 'fr-FR'; if (voice) u.voice = voice; u.rate = S.rate;
+      speechSynthesis.speak(u);
+    }
+  }
+  const spoken = (v, t, p) => { const c = E.conj(v, t, p); return c ? E.full(v, t, p, c.acc[0]) : ''; };
+  function listen() {
+    if (current === 'drill' && cur && answered) speak(spoken(cur.v, cur.t, cur.p));
+    else if (current === 'table' && tab && tabChecked) speak(E.persons(tab.v, tab.t).map((p) => spoken(tab.v, tab.t, p)));
+  }
+
+  // ---------- shared bits: tables, dictionary links ----------
+  function conjTable(v, t, hl) {
+    return `<table class="conj">${E.persons(v, t).map((p) => {
+      const c = E.conj(v, t, p); const f = E.full(v, t, p, c.disp); const pr = E.pronoun(v, t, p);
+      const [a, b] = t === 'imper' ? [pr, f] : f.startsWith(pr + ' ') ? [pr, f.slice(pr.length + 1)] : [pr.replace(/je$/, "j'"), f.slice(pr.replace(/je$/, "j'").length)];
+      const it = P.items[key(v.i, t, p)];
+      const dot = it ? `<span class="lvl" title="level ${it.b}/5" style="background:${heat(it.b / MAX_BOX)}"></span>` : '';
+      return `<tr class="${p === hl ? 'hl' : ''}"><td>${esc(a)}</td><td>${esc(b)}${dot}</td>
+        <td><button type="button" class="say" data-say="${esc(v.i)}|${t}|${p}" title="Listen" aria-label="Listen">🔊</button></td></tr>`;
+    }).join('')}</table>`;
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-say]'); if (!b) return;
+    const [vi, t, p] = b.dataset.say.split('|'); speak(spoken(E.verb(vi), t, +p));
+  });
+  function dictLinks(v) {
+    const w = encodeURIComponent(E.baseInf(v));
+    const a = (href, label) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
+    return `<div class="dicts"><span>FR→FR</span> ${a('https://dictionnaire.lerobert.com/definition/' + w, 'Le Robert')}
+      ${a('https://www.larousse.fr/dictionnaires/francais/' + w, 'Larousse')}
+      ${a('https://www.cnrtl.fr/definition/' + w, 'TLFi (CNRTL)')}
+      ${a('https://fr.wiktionary.org/wiki/' + w, 'Wiktionnaire')}
+      <span>FR→EN</span> ${a('https://www.wordreference.com/fren/' + w, 'WordReference')}
+      ${a('https://www.larousse.fr/dictionnaires/francais-anglais/' + w, 'Larousse')}
+      ${a('https://context.reverso.net/traduction/francais-anglais/' + w, 'Reverso Context')}</div>`;
+  }
 
   const levelBadge = (v) => `<span class="lvl-badge l${v.l}">${E.LEVELS[v.l]}</span>`;
   function explain(v, t) {
@@ -207,7 +309,25 @@
     return pick;
   }
 
+  let autoTimer = null;
+  function cancelAuto() {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+    if (answered) $('#d-check').innerHTML = 'Suivant → <kbd>↵</kbd>';
+  }
+  function startAuto(seconds) {
+    let left = seconds;
+    const label = () => { $('#d-check').innerHTML = `Suivant → <span class="count">${left}</span> <kbd>↵</kbd>`; };
+    label();
+    autoTimer = setInterval(() => {
+      left--;
+      if (left <= 0) { cancelAuto(); if (current === 'drill' && answered) nextQ(); } else label();
+    }, 1000);
+  }
+  $('#view-drill').addEventListener('mousedown', (e) => { if (autoTimer && !e.target.closest('#d-check')) cancelAuto(); });
+
   function nextQ() {
+    cancelAuto();
+    if (canSpeak) speechSynthesis.cancel();
     cur = pickItem(); answered = false;
     const inp = $('#d-input');
     if (!cur) { $('#d-pron').textContent = ''; $('#d-feedback').textContent = 'Nothing to practise: pick at least one verb in the settings above.'; return; }
@@ -215,17 +335,18 @@
     $('#d-pron').textContent = E.pronoun(cur.v, cur.t, cur.p);
     inp.value = ''; inp.className = 'answer'; inp.readOnly = false;
     $('#d-feedback').innerHTML = '';
-    $('#d-check').textContent = 'Vérifier'; $('#d-skip').hidden = false;
+    $('#d-check').innerHTML = 'Vérifier <kbd>↵</kbd>'; $('#d-giveup').hidden = false; $('#d-skip').hidden = false; $('#d-listen').hidden = true;
     inp.focus();
   }
+  function skipQ() { if (cur && !answered) nextQ(); }
 
   function checkDrill(giveUp) {
     if (!cur) return;
     if (answered) { nextQ(); return; }
     const inp = $('#d-input');
     const c = E.conj(cur.v, cur.t, cur.p);
-    const g = giveUp ? 'no' : grade(inp.value, c.acc);
-    if (g === 'empty') { inp.focus(); return; }
+    let g = giveUp ? 'no' : grade(inp.value, c.acc);
+    if (g === 'empty') { if (!S.revealOnEmpty) { inp.focus(); return; } g = 'no'; giveUp = true; }
     const ok = g === 'ok' || (g === 'accent' && !S.strict);
     record(cur.k, ok);
     sess.n++; if (ok) { sess.c++; sess.streak++; } else sess.streak = 0;
@@ -237,16 +358,24 @@
     else verdict = `<span class="verdict bad">${giveUp ? 'Answer:' : '✗ Not quite:'}</span>`;
     $('#d-feedback').innerHTML = `${verdict} <span class="full">${esc(E.full(cur.v, cur.t, cur.p, c.disp))}</span>
       <span class="muted small"> · level ${P.items[cur.k].b}/${MAX_BOX}</span>
-      ${g === 'ok' ? '' : explain(cur.v, cur.t)}`;
-    $('#d-check').textContent = 'Suivant →'; $('#d-skip').hidden = true;
+      ${g === 'ok' ? '' : explain(cur.v, cur.t)}
+      ${S.showTable ? `<div class="after"><div class="after-head"><span class="badge t-${cur.t}">${E.TENSE[cur.t].name}</span> <b>${esc(cur.v.i)}</b>
+        <a href="#" class="muted small" data-open-ref="${esc(cur.v.i)}">all tenses →</a></div>${conjTable(cur.v, cur.t, cur.p)}</div>` : ''}
+      ${dictLinks(cur.v)}`;
+    $('#d-check').innerHTML = 'Suivant → <kbd>↵</kbd>'; $('#d-giveup').hidden = true; $('#d-skip').hidden = true; $('#d-listen').hidden = !canSpeak;
     answered = true;
     $('#d-check').focus();
+    if (S.autoSpeak) speak(spoken(cur.v, cur.t, cur.p));
+    if (S.autoNext > 0 && (ok || S.autoNextWrong)) startAuto(S.autoNext);
   }
   $('#d-form').addEventListener('submit', (e) => { e.preventDefault(); checkDrill(false); });
   $('#d-check').addEventListener('click', () => checkDrill(false));
-  $('#d-skip').addEventListener('click', () => checkDrill(true));
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && current === 'drill' && answered && document.activeElement !== $('#d-check')) { e.preventDefault(); nextQ(); }
+  $('#d-giveup').addEventListener('click', () => checkDrill(true));
+  $('#d-skip').addEventListener('click', skipQ);
+  $('#d-listen').addEventListener('click', listen);
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-open-ref]'); if (!a) return;
+    e.preventDefault(); refVerb = a.dataset.openRef; show('ref');
   });
 
   // ---------- tableau ----------
@@ -287,7 +416,8 @@
       <input class="answer" data-p="${p}" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="${esc(E.pronoun(tab.v, tab.t, p))}">
       <span class="fix" data-fix="${p}"></span>`).join('') + '<button type="submit" hidden></button>';
     $('#t-feedback').innerHTML = '';
-    $('#t-check').textContent = 'Vérifier';
+    $('#t-check').innerHTML = 'Vérifier <kbd>↵</kbd>'; $('#t-listen').hidden = true;
+    if (canSpeak) speechSynthesis.cancel();
     $('#t-form input')?.focus();
   }
   function checkTableau() {
@@ -305,8 +435,8 @@
     });
     const n = inputs.length;
     $('#t-feedback').innerHTML = `<span class="verdict ${right === n ? 'ok' : right >= n * 0.66 ? 'warn' : 'bad'}">${right}/${n} correct</span>
-      ${right < n ? explain(tab.v, tab.t) : ''}`;
-    $('#t-check').textContent = 'Suivant →'; tabChecked = true;
+      ${right < n ? explain(tab.v, tab.t) : ''}${dictLinks(tab.v)}`;
+    $('#t-check').innerHTML = 'Suivant → <kbd>↵</kbd>'; tabChecked = true; $('#t-listen').hidden = !canSpeak;
     $('#t-check').focus();
   }
   $('#t-form').addEventListener('submit', (e) => {
@@ -317,13 +447,13 @@
   });
   $('#t-check').addEventListener('click', checkTableau);
   $('#t-next').addEventListener('click', () => newTableau());
+  $('#t-listen').addEventListener('click', listen);
 
   // ---------- verbs (reference + browse) ----------
   let refVerb = 'être';
   const heat = (m) => `color-mix(in oklab, var(--good) ${Math.round(15 + m * 85)}%, var(--surface2))`;
   function renderRef() {
     const v = E.verb(refVerb);
-    const dot = (k) => { const it = P.items[k]; return it ? `<span class="lvl" title="level ${it.b}/5" style="background:${heat(it.b / MAX_BOX)}"></span>` : ''; };
     const inList = S.list.includes(v.i);
     const aux = v.s ? 'être (pronominal)' : v.a === 'e' ? 'être' : v.a === 'b' ? 'être or avoir' : 'avoir';
     $('#ref-body').innerHTML = `
@@ -337,14 +467,12 @@
         </div>
       </div>
       ${v.note ? `<div class="note">${esc(v.note)}</div>` : ''}
+      ${dictLinks(v)}
       <div class="ref-grid">${E.TENSES.map((t) => {
         const ps = E.persons(v, t.id);
         if (!ps.length) return '';
         return `<div class="card"><button class="badge t-${t.id}" data-tab="${esc(v.i)}|${t.id}" title="Practise this table">${t.name}</button>
-          <table>${ps.map((p) => { const c = E.conj(v, t.id, p); const f = E.full(v, t.id, p, c.disp);
-            const pr = E.pronoun(v, t.id, p);
-            const [a, b] = t.id === 'imper' ? [pr, f] : f.startsWith(pr + ' ') ? [pr, f.slice(pr.length + 1)] : [pr.replace(/je$/, "j'"), f.slice(pr.replace(/je$/, "j'").length)];
-            return `<tr><td>${esc(a)}</td><td>${esc(b)}${dot(key(v.i, t.id, p))}</td></tr>`; }).join('')}</table>
+          ${conjTable(v, t.id)}
           <div class="mini">${esc(t.rule)}</div></div>`; }).join('')}
       </div>`;
   }
@@ -480,9 +608,30 @@
     e.target.value = '';
   });
 
+  // ---------- settings page ----------
+  function renderSettingsPage() {
+    document.querySelectorAll('[data-set]').forEach((el) => {
+      const k = el.dataset.set;
+      if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = String(S[k]);
+    });
+    $('#rate-val').textContent = S.rate.toFixed(2) + '×';
+    if (!canSpeak) $('#voice-note').textContent = 'This browser cannot speak (no speech synthesis support).';
+    loadVoices();
+  }
+  $('#view-settings').addEventListener('input', (e) => {
+    const el = e.target, k = el.dataset.set;
+    if (k) {
+      S[k] = el.type === 'checkbox' ? el.checked : (el.type === 'range' || k === 'autoNext') ? +el.value : el.value;
+      if (k === 'rate') $('#rate-val').textContent = S.rate.toFixed(2) + '×';
+    } else if (el.id === 'voice') S.voice = el.value;
+    saveS(); keyHints();
+  });
+  $('#voice-test').addEventListener('click', () => speak('Bonjour ! Je vais apprendre le français.'));
+
   // ---------- navigation ----------
   let current = null;
   function show(view) {
+    if (current === 'drill' && view !== 'drill') cancelAuto();
     current = view;
     document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
     document.querySelectorAll('.view').forEach((s) => s.classList.toggle('active', s.id === 'view-' + view));
@@ -491,6 +640,7 @@
     if (view === 'table' && !tab) newTableau();
     if (view === 'ref') { renderRef(); renderBrowse(); }
     if (view === 'progress') renderProgress();
+    if (view === 'settings') renderSettingsPage();
     history.replaceState(null, '', '#' + view);
   }
   document.querySelector('.tabs').addEventListener('click', (e) => { const v = e.target.dataset.view; if (v) show(v); });
@@ -498,5 +648,6 @@
   renderSettings();
   if (!localStorage.getItem(LS_S)) $('#settings').open = true;
   const initial = location.hash.slice(1);
-  show(['drill', 'table', 'ref', 'progress'].includes(initial) ? initial : 'drill');
+  keyHints();
+  show(['drill', 'table', 'ref', 'progress', 'settings'].includes(initial) ? initial : 'drill');
 })();
